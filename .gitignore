@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.DS_Store
+.venv-blender/
+
+# output and footage from your own room
+/bodyjulja/
+/frames/
+/out/

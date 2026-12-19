@@ -1,0 +1,85 @@
+{
+  "name": "지우의 방",
+  "lang": "ko",
+  "room": {
+    "width": { "mm": 2780, "source": "estimated", "tol": 90 },
+    "depth": { "mm": 3320, "source": "estimated", "tol": 140 },
+    "height": { "mm": 2360, "source": "estimated", "tol": 80 },
+    "skirting": 12
+  },
+  "doors": [
+    { "wall": "near", "hinge": 1520, "latch": 720, "height": 2050, "opens": "in" }
+  ],
+  "windows": [
+    {
+      "wall": "far",
+      "from": 780,
+      "width": 1150,
+      "sill": { "mm": 1100, "source": "estimated", "tol": 40 },
+      "height": 1000
+    }
+  ],
+  "fixtures": [
+    { "wall": "near", "at": 1640, "z": 1200, "kind": "switch", "label": "전등 스위치" },
+    { "wall": "right", "at": 800, "z": 300, "kind": "power", "label": "콘센트" }
+  ],
+  "furniture": [
+    {
+      "id": "bed",
+      "name": "수납침대",
+      "category": "bed",
+      "brand": "IKEA",
+      "model": "MALM 150×200",
+      "size": [1660, 2090, 1000],
+      "source": "manufacturer",
+      "spec_url": "https://www.ikea.com/kr/ko/p/malm-ottoman-bed-white-90404803/",
+      "place": { "left": 20, "far": 20 },
+      "facing": "near",
+      "access": [
+        { "side": "right", "mm": 500, "why": "눕고 일어나기" }
+      ]
+    },
+    {
+      "id": "wardrobe",
+      "name": "옷장",
+      "category": "wardrobe",
+      "brand": "IKEA",
+      "model": "PAX / GRIMO 100×60×201",
+      "size": [1000, 600, 2012],
+      "source": "manufacturer",
+      "spec_url": "https://www.ikea.com/gb/en/p/pax-grimo-wardrobe-white-white-s19503020/",
+      "place": { "right": 20, "far": 20 },
+      "facing": "left",
+      "access": [
+        { "side": "left", "mm": 600, "why": "문 열기" }
+      ]
+    },
+    {
+      "id": "desk",
+      "name": "책상",
+      "category": "desk",
+      "brand": "IKEA",
+      "model": "MICKE 105×50",
+      "size": [1050, 500, 750],
+      "source": "manufacturer",
+      "spec_url": "https://www.ikea.com/gb/en/p/micke-desk-white-80213074/",
+      "place": { "right": 20, "near": 300 },
+      "facing": "left",
+      "access": [
+        { "side": "left", "mm": 650, "why": "의자 빼기" }
+      ]
+    },
+    {
+      "id": "chair",
+      "name": "의자",
+      "category": "chair",
+      "model": "지우가 쓰던 의자",
+      "size": [580, 580, 900],
+      "source": "estimated",
+      "tol": 30,
+      "owned": true,
+      "place": { "right": 430, "near": 535 },
+      "facing": "right"
+    }
+  ]
+}

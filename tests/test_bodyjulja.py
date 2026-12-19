@@ -1,0 +1,283 @@
+"""python3 -m unittest discover tests      (standard library only)"""
+import copy
+import json
+import math
+import sys
+import unittest
+import xml.dom.minidom
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "skills/bodyjulja/scripts"), str(ROOT / "docs")]
+import build_viewer
+import calibrate
+import make_case
+import render_floorplan
+import roomspec
+import validate_fit as fit
+
+STEPS = ("1-first-try", "2-turned-bed", "3-after-tape")
+
+
+def example(step, lang=""):
+    return json.loads((ROOT / f"examples/jiwoo/{step}{lang}.json").read_text(encoding="utf-8"))
+
+
+DEMO = example("2-turned-bed")
+
+
+def run(change=None, base=DEMO):
+    d = copy.deepcopy(base)
+    if change:
+        change(d)
+    spec = roomspec.Spec(d)
+    res = fit.evaluate(spec)
+    return res, {r["check"].id: r["status"] for r in res["rows"]}
+
+
+def item(d, i):
+    return next(x for x in d["furniture"] if x["id"] == i)
+
+
+def box(i, size, place, **kw):
+    return {"id": i, "size": size, "place": place, "source": "measured", "tol": 0, **kw}
+
+
+def plain(**kw):
+    """3 x 4 m room, all measured, door in the near wall."""
+    d = {"room": {"width": 3000, "depth": 4000, "height": 2400, "source": "measured", "skirting": 0},
+         "doors": [{"wall": "near", "hinge": 100, "latch": 900, "opens": "in", "source": "measured"}], "furniture": []}
+    d.update(kw)
+    return d
+
+
+class Verdicts(unittest.TestCase):
+    def test_demo_goes_from_conflict_to_measure_to_fits(self):
+        self.assertEqual([run(base=example(s))[0]["verdict"] for s in STEPS], ["conflict", "measure", "fits"])
+        self.assertEqual([(m["length"], m["limit"]) for m in run()[0]["measure_first"]], [("room.depth", 3200)])
+
+    def test_limits_are_the_real_tipping_points(self):
+        def depth(mm):
+            return lambda d: d["room"].update(depth={"mm": mm, "source": "measured", "tol": 0})
+        self.assertNotEqual(run(depth(3200))[1]["access:bed|0"], "conflict")
+        self.assertEqual(run(depth(3198))[1]["access:bed|0"], "conflict")
+
+    def test_room_too_small_is_a_conflict(self):
+        self.assertEqual(run(lambda d: d["room"].update(depth=3100))[0]["verdict"], "conflict")
+
+    def test_several_uncertain_lengths_are_all_reported(self):
+        shelf = box("shelf", [1400, 300, 900], {"left": 0, "near": 0}, access=[{"side": "right", "mm": 900}, {"side": "far", "mm": 2000}])
+        block = box("block", [600, 600, 900], {"right": 0, "near": 0})
+        bench = box("bench", [1400, 500, 400], {"left": 0, "far": 0})
+        room = {"width": {"mm": 3000, "source": "estimated", "tol": 200}, "depth": {"mm": 2900, "source": "estimated", "tol": 200}, "height": 2400, "skirting": 0}
+        res, _ = run(base=plain(room=room, doors=[], furniture=[shelf, block, bench]))
+        self.assertEqual({m["length"]: m["limit"] for m in res["measure_first"]}, {"room.width": 2900, "room.depth": 2800})
+
+    def test_examples_match_across_languages(self):
+        for s in STEPS:
+            en, ko = run(base=example(s))[0], run(base=example(s, ".ko"))[0]
+            self.assertEqual((en["verdict"], en["items"], [m["limit"] for m in en["measure_first"]]), (ko["verdict"], ko["items"], [m["limit"] for m in ko["measure_first"]]))
+
+
+class Walkthrough(unittest.TestCase):
+    """docs/how-it-works must keep saying what the scripts actually calculate."""
+
+    def setUp(self):
+        self.shots = json.loads((ROOT / "examples/jiwoo/shots.json").read_text(encoding="utf-8"))
+        self.res = calibrate.calibrate(self.shots)
+
+    def test_points_are_the_generated_ones(self):
+        self.assertEqual(self.shots, json.loads(json.dumps(make_case.shots())))
+
+    def test_estimates_feed_the_example_and_contain_the_truth(self):
+        for name, key in (("width", "width"), ("depth", "depth"), ("ceiling", "height")):
+            mm, tol, _ = self.res[name]
+            self.assertEqual((DEMO["room"][key]["mm"], DEMO["room"][key]["tol"]), (mm, tol))
+            self.assertLessEqual(abs(mm - make_case.TRUTH[name]), tol)
+
+    def test_the_pages_quote_these_numbers(self):
+        _, lens, _ = make_case.by_hand(self.shots)
+        facts = [f"{self.res[n][0]:,} ± {self.res[n][1]}" for n in make_case.TRUTH] + [f"{v:,}" for v in make_case.TRUTH.values()]
+        facts += [f"{make_case.pixel_ratio(self.shots):,.0f}", f"{lens:,.0f}", f"{run()[0]['measure_first'][0]['limit']:,}"]
+        short = {c["id"]: -c["margin"] for c in fit.report_json(roomspec.Spec(example(STEPS[0])), run(base=example(STEPS[0]))[0])["checks"] if c["status"] == "conflict"}
+        facts.append(str(short["access:wardrobe|0"]))
+        for page in ("how-it-works.md", "how-it-works.ko.md"):
+            text = (ROOT / "docs" / page).read_text(encoding="utf-8")
+            for f in facts:
+                self.assertIn(f, text, page)
+
+    def test_the_plans_are_current(self):
+        for i, s in enumerate(STEPS):
+            for lang in ("", ".ko"):
+                spec = roomspec.Spec(example(s, lang))
+                self.assertEqual((ROOT / f"docs/images/plan-{i + 1}{lang}.svg").read_text(encoding="utf-8").strip(), render_floorplan.render(spec, fit.evaluate(spec)).strip(), s + lang)
+
+
+class Checks(unittest.TestCase):
+    def test_door_swing_on_every_wall(self):
+        near = {"near": {"left": 300, "near": 300}, "far": {"left": 300, "far": 300}, "left": {"left": 300, "near": 300}, "right": {"right": 300, "near": 300}}
+        for wall, place in near.items():
+            door = [{"wall": wall, "hinge": 100, "latch": 900, "opens": "in", "source": "measured"}]
+            _, st = run(base=plain(doors=door, furniture=[box("b", [200, 200, 500], place)]))
+            self.assertEqual(st["swing:0|b"], "conflict", wall)
+            far = {k: 2000 for k in place}
+            self.assertEqual(run(base=plain(doors=door, furniture=[box("b", [200, 200, 500], far)]))[1]["swing:0|b"], "fits", wall)
+
+    def test_hinge_side_matters(self):
+        # 700 mm along the wall: inside the arc of a door hinged at 900, outside it only beyond the leaf
+        corner = box("b", [80, 80, 500], {"left": 110, "near": 700})
+        self.assertEqual(run(base=plain(furniture=[corner]))[1]["swing:0|b"], "conflict")
+        flip = [{"wall": "near", "hinge": 900, "latch": 100, "opens": "in", "source": "measured"}]
+        self.assertEqual(run(base=plain(doors=flip, furniture=[corner]))[1]["swing:0|b"], "fits")
+
+    def test_outward_and_sliding_doors_sweep_nothing(self):
+        for opens in ("out", "slide"):
+            door = [{"wall": "near", "hinge": 100, "latch": 900, "opens": opens}]
+            self.assertNotIn("swing:0|b", run(base=plain(doors=door, furniture=[box("b", [200, 200, 500], {"left": 300, "near": 300})]))[1])
+
+    def test_sealed_off_furniture_is_found(self):
+        wall = box("shelves", [2990, 300, 1800], {"left": 5, "near": 2000})
+        bed = box("bed", [1000, 1500, 500], {"left": 20, "far": 20}, access=[{"side": "right", "mm": 500}])
+        self.assertEqual(run(base=plain(furniture=[wall, bed]))[1]["reach:bed"], "conflict")
+
+    def test_path_width_is_close_to_the_real_gap(self):
+        for gap in (520, 600, 760):
+            wall = box("shelves", [3000 - gap, 300, 1800], {"left": 0, "near": 2000})
+            bed = box("bed", [1000, 1500, 500], {"left": 20, "far": 20}, access=[{"side": "right", "mm": 500}])
+            spec = roomspec.Spec(plain(furniture=[wall, bed]))
+            c = next(c for c in fit.checks(spec.layout(), {"reach"}) if c.id == "reach:bed")
+            self.assertLessEqual(abs(c.margin + spec.path_mm - gap), fit.CELL)
+
+    def test_switch_cannot_be_covered_but_outlet_is_a_note(self):
+        fx = [{"wall": "left", "at": 2000, "z": 1200, "kind": "switch"}, {"wall": "left", "at": 2000, "z": 300, "kind": "power"}]
+        res, st = run(base=plain(fixtures=fx, furniture=[box("b", [600, 400, 2000], {"left": 20, "near": 1700}, facing="right")]))
+        self.assertEqual(st["fixture:0|b"], "conflict")
+        self.assertEqual(len(res["power"]), 1)
+
+    def test_things_on_a_desk_do_not_collide_with_it(self):
+        desk = box("desk", [1400, 700, 720], {"right": 10, "far": 10}, category="desk", tol=50)
+        mac = box("mac", [197, 197, 36], {"right": 200, "far": 200}, z=720)
+        self.assertEqual(run(base=plain(furniture=[desk, mac]))[0]["verdict"], "fits")
+
+    def test_rotation_keeps_the_product_size(self):
+        b = roomspec.Spec(plain(furniture=[box("desk", [1800, 700, 720], {"right": 0, "far": 0}, facing="left")])).layout().boxes[0]
+        self.assertEqual((b.x1 - b.x0, b.y1 - b.y0), (700, 1800))
+
+    def test_manufacturer_needs_a_link(self):
+        spec = roomspec.Spec(plain(furniture=[{"id": "a", "size": [1, 1, 1], "place": {"left": 0, "near": 0}, "source": "manufacturer"}]))
+        self.assertEqual(spec.items[0].source, "estimated")
+        self.assertTrue(any("spec_url" in n for n in fit.notes(spec, fit.evaluate(spec))))
+
+
+    def test_empty_room_is_not_called_a_fit(self):
+        self.assertEqual(run(base=plain())[0]["verdict"], "empty")
+
+
+class BadInput(unittest.TestCase):
+    def test_mistakes_are_rejected(self):
+        bad = [{"place": {"left": 1, "right": 1}}, {"place": {"left": 1}}, {"size": [100, 100]}, {"size": [100, -5, 100]}, {"facing": "north"}, {"source": "guess"}, {"spec_url": "javascript:alert(1)"}]
+        for change in bad:
+            with self.assertRaises(roomspec.SpecError, msg=change):
+                roomspec.Spec(plain(furniture=[{**box("b", [100, 100, 100], {"left": 0, "near": 0}), **change}]))
+        with self.assertRaises(roomspec.SpecError):
+            roomspec.Spec(plain(furniture=[box("b", [1, 1, 1], {"left": 0, "near": 0})] * 2))
+
+
+class Calibration(unittest.TestCase):
+    """Project a room of known size through a virtual camera, then try to get it back."""
+    W, D, H, F = 2500, 3200, 2300, 850
+
+    def px(self, x, y, z, pitch=math.radians(6), yaw=math.radians(-8), cam=(1300, 200, 1500), roll=0.0):
+        x, y, z = x - cam[0], y - cam[1], z - cam[2]
+        x, y = x * math.cos(yaw) - y * math.sin(yaw), x * math.sin(yaw) + y * math.cos(yaw)
+        d = y * math.cos(pitch) - z * math.sin(pitch)
+        u, v = self.F * x / d, -self.F * (z * math.cos(pitch) + y * math.sin(pitch)) / d
+        return [324 + u * math.cos(roll) - v * math.sin(roll), 576 + u * math.sin(roll) + v * math.cos(roll)]
+
+    def shot(self, off_wall):
+        p, W, D, H = self.px, self.W, self.D, self.H
+        return {"image": [648, 1152], "focal_px": self.F, "horizon": {"lines": [[p(0, 1200, 0), p(0, D, 0)], [p(0, 1200, H), p(0, D, H)]]},
+                "reference": {"base": p(800, D - off_wall, 0), "top": p(800, D - off_wall, 1720), "mm": 1720},
+                "heights": {"ceiling": {"base": p(800, D, 0), "top": p(800, D, H)}}, "floor_spans": {"width": [p(0, D, 0), p(W, D, 0)]},
+                "ceiling_spans": {"width": [p(0, D, H), p(W, D, H)]},
+                "on_wall": {"window": {"floor_line": [p(0, D, 0), p(W, D, 0)], "points": [p(520, D, 1100), p(1970, D, 2300)]}}}
+
+    def test_recovers_the_room_however_far_the_person_stands_from_the_wall(self):
+        for off in (0, 150, 800):
+            r = calibrate.calibrate({"shots": [self.shot(off)]}, runs=200)
+            for name, true in (("ceiling", 2300), ("width", 2500), ("window.run", 1450), ("window.rise", 1200), ("window.z", 1100)):
+                self.assertLessEqual(abs(r[name][0] - true), 10, (name, off))
+                self.assertGreater(r[name][1], 0)
+
+    def test_second_shot_can_use_the_ceiling_as_its_ruler(self):
+        second = self.shot(0)
+        h = second.pop("heights")["ceiling"]
+        second["reference"] = {**h, "mm": "ceiling"}
+        second.pop("ceiling_spans")
+        r = calibrate.calibrate({"shots": [self.shot(150), second]}, runs=200)
+        self.assertLessEqual(abs(r["width"][0] - 2500), 20)
+
+    def test_a_vertical_edge_cancels_camera_tilt_even_sideways(self):
+        p, W, D, H = self.px, self.W, self.D, self.H
+        for deg in (5, -12, 90):
+            q = lambda x, y, z: p(x, y, z, roll=math.radians(deg))
+            shot = {"image": [648, 1152], "focal_px": self.F, "horizon": {"lines": [[q(0, 1200, 0), q(0, D, 0)], [q(0, 1200, H), q(0, D, H)]]},
+                    "vertical": [q(0, D, 0), q(0, D, H)], "reference": {"base": q(800, D - 200, 0), "top": q(800, D - 200, 1720), "mm": 1720},
+                    "heights": {"ceiling": {"base": q(800, D, 0), "top": q(800, D, H)}}, "floor_spans": {"width": [q(0, D, 0), q(W, D, 0)]}}
+            r = calibrate.calibrate({"shots": [shot]}, runs=100)
+            self.assertEqual((r["ceiling"][0], r["width"][0]), (2300, 2500), deg)
+
+    def test_two_walls_reveal_the_focal_length(self):
+        q = lambda x, y, z: self.px(x, y, z, yaw=math.radians(-40), pitch=math.radians(8), roll=math.radians(3))
+        W, D, H = self.W, self.D, self.H
+        shot = {"image": [648, 1152], "focal_equiv_mm": 40,  # wrong on purpose
+                "horizon": {"lines": [[q(W, 2000, 0), q(W, D, 0)], [q(W, 2000, H), q(W, D, H)]], "lines_2": [[q(1500, D, 0), q(W, D, 0)], [q(1500, D, H), q(W, D, H)]]},
+                "reference": {"base": q(W, D, 0), "top": q(W, D, H), "mm": 2300}, "floor_spans": {"part": [q(1500, D, 0), q(W, D, 0)]}}
+        self.assertEqual(calibrate.calibrate({"shots": [shot]}, runs=100)["part"][0], 1000)
+
+    def test_partial_spans_add_up(self):
+        p, D = self.px, self.D
+        s = self.shot(0)
+        s["floor_spans"] = {"a": [p(0, D, 0), p(900, D, 0)], "b": [p(900, D, 0), p(2500, D, 0)]}
+        s.pop("ceiling_spans")
+        r = calibrate.calibrate({"shots": [s], "sums": {"width": ["a", "b"]}}, runs=200)
+        self.assertEqual(r["width"][0], 2500)
+        self.assertGreaterEqual(r["width"][1], max(r["a"][1], r["b"][1]))
+        with self.assertRaises(calibrate.ShotError):
+            calibrate.calibrate({"shots": [s], "sums": {"width": ["a", "nope"]}}, runs=20)
+
+    def test_impossible_points_are_refused(self):
+        s = self.shot(0)
+        s["floor_spans"]["width"][0] = [10, 10]
+        with self.assertRaises(calibrate.ShotError):
+            calibrate.calibrate({"shots": [s]}, runs=20)
+
+
+class Outputs(unittest.TestCase):
+    def test_plan_viewer_and_list_build_in_both_languages(self):
+        for lang in ("en", "ko"):
+            d = copy.deepcopy(DEMO)
+            d["lang"], d["name"] = lang, "A <b> & \"c\""
+            spec = roomspec.Spec(d)
+            res = fit.evaluate(spec)
+            xml.dom.minidom.parseString(render_floorplan.render(spec, res))
+            html = build_viewer.build(spec)
+            self.assertNotIn("__DATA__", html)
+            self.assertNotIn("http://", html)
+            json.loads(html.split('id="data">')[1].split("</script>")[0])
+            self.assertIn(fit.T[lang]["v_measure"], fit.report_md(spec, res))
+            self.assertIn("www.ikea.com", fit.shopping_md(spec, res))
+            empty = roomspec.Spec({**d, "furniture": []})
+            xml.dom.minidom.parseString(render_floorplan.render(empty, fit.evaluate(empty)))
+            self.assertIn(fit.T[lang]["v_empty"], build_viewer.build(empty))
+
+    def test_parts_never_exceed_the_product(self):
+        for c in ("desk", "table", "bed", "wardrobe", "shelf", "chair", "sofa", "monitor", "pc", "other"):
+            for size in ([1000, 600, 750], [450, 450, 400], [2000, 900, 2100]):
+                it = roomspec.Item({"id": "x", "category": c, "size": size, "place": {"left": 0, "near": 0}}, "t")
+                for u0, u1, v0, v1, z0, z1, _ in roomspec.parts(it):
+                    self.assertTrue(-.01 <= u0 < u1 <= size[0] + .01 and -.01 <= v0 < v1 <= size[1] + .01 and -.01 <= z0 < z1 <= size[2] + .01, (c, size, (u0, u1, v0, v1, z0, z1)))
+
+
+if __name__ == "__main__":
+    unittest.main()
