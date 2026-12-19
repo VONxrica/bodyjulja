@@ -153,14 +153,19 @@ class Spec:
     def knobs(self):
         """Every uncertain length as (name, nominal, worst case, source).
 
-        A door is listed twice: wider sweeps more floor, narrower leaves less room to walk through.
+        Lengths that can hurt in both directions are listed twice. A larger room moves furniture placed
+        from one wall toward openings measured from the other; a wider door sweeps more floor, a narrower
+        one leaves less room to walk through; a window may start lower or reach higher.
         """
         out = [(f"room.{k}", d.mm, d.mm - d.tol, d.source) for k, d in self.room.items()]
-        out += [(f"doors[{i}].leaf", d["leaf"].mm, d["leaf"].mm + d["leaf"].tol, d["source"]) for i, d in enumerate(self.doors) if d["opens"] == "in"]
-        out += [(f"doors[{i}].leaf", d["leaf"].mm, max(d["leaf"].mm - d["leaf"].tol, 0.0), d["source"]) for i, d in enumerate(self.doors)]
-        out += [(f"windows[{i}].sill", w["sill"].mm, w["sill"].mm - w["sill"].tol, w["sill"].source) for i, w in enumerate(self.windows)]
-        out += [(f"furniture.{it.id}", 0.0, it.tol, it.source) for it in self.items]
-        return out
+        out += [(f"room.{k}", self.room[k].mm, self.room[k].mm + self.room[k].tol, self.room[k].source) for k in ("width", "depth")]
+        for i, d in enumerate(self.doors):
+            leaf = d["leaf"]
+            out += [(f"doors[{i}].leaf", leaf.mm, leaf.mm + leaf.tol, d["source"])] if d["opens"] == "in" else []
+            out += [(f"doors[{i}].leaf", leaf.mm, max(leaf.mm - leaf.tol, 0.0), d["source"])]
+        for i, w in enumerate(self.windows):
+            out += [(f"windows[{i}].sill", w["sill"].mm, w["sill"].mm + s * w["sill"].tol, w["sill"].source) for s in (-1, 1)]
+        return out + [(f"furniture.{it.id}", 0.0, it.tol, it.source) for it in self.items]
 
     def layout(self, over=None):
         """Resolve the room to plain numbers. `over` maps knob names to replacement values."""

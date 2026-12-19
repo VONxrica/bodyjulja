@@ -213,6 +213,67 @@ class Uncertainty(unittest.TestCase):
         res, _ = self.check(plain(room=self.room(wt=200, dt=200), windows=self.WINDOW, furniture=[shelf]))
         self.assertAlmostEqual(self.limits(res)["room.depth", "min"], 3950, delta=2)
 
+    # 1b. The room may also be larger than estimated, or anything in between
+
+    def test_a_larger_room_moves_an_item_in_front_of_a_window(self):
+        shelf = box("shelf", [400, 300, 1800], {"right": 2020, "far": 20})  # ends 20 mm before the window, which is measured from the other wall
+        res, st = self.check(plain(room=self.room(wt=200), windows=self.WINDOW, furniture=[shelf]))
+        self.assertEqual(st["window:0|shelf"], "measure")
+        self.assertAlmostEqual(self.limits(res)["room.width", "max"], 3020, delta=2)
+        for mm, verdict in ((3018, "fits"), (3025, "conflict")):
+            self.check(plain(room=self.room(width=mm), windows=self.WINDOW, furniture=[shelf]), verdict)
+
+    def test_a_larger_room_moves_an_item_into_the_door(self):
+        # Door in the left wall at 2500-3300 from the near wall; the chest is placed from the far wall.
+        door = [{"wall": "left", "hinge": 2500, "latch": 3300, "opens": "in", "source": "measured", "tol": 0}]
+        chest = box("chest", [400, 400, 800], {"left": 10, "far": 1620})  # as planned it ends 120 mm before the hinge
+        res, st = self.check(plain(room=self.room(dt=200), doors=door, furniture=[chest]))
+        self.assertEqual(st["swing:0|chest"], "measure")
+        self.assertAlmostEqual(self.limits(res)["room.depth", "max"], 4120, delta=2)
+
+    def test_a_larger_room_can_close_the_way_in(self):
+        # The door is measured from the near wall, the cabinet beside it is placed from the far wall.
+        door = [{"wall": "right", "hinge": 2000, "latch": 2800, "opens": "out", "source": "measured", "tol": 0}]
+        cabinet = box("cabinet", [1000, 1900, 1800], {"right": 0, "far": 2100})  # ends at 1900, before the door
+        rest = box("rest", [1000, 1000, 1800], {"right": 0, "near": 2850})
+        bed = box("bed", [1000, 900, 400], {"left": 20, "near": 1500}, access=[{"side": "right", "mm": 500}])
+        res, st = self.check(plain(room=self.room(dt=600), doors=door, furniture=[cabinet, rest, bed]))
+        self.assertEqual(st["reach:bed"], "measure")
+        self.assertIn(("room.depth", "max"), self.limits(res))
+
+    def test_a_slim_item_that_passes_a_switch_halfway(self):
+        # Clear of the switch as planned and in a room 200 mm wider, but not in between.
+        pole = box("pole", [60, 60, 1800], {"right": 1590, "far": 0})
+        switch = [{"wall": "far", "at": 1500, "z": 1200, "kind": "switch"}]
+        res, st = self.check(plain(room=self.room(wt=200), fixtures=switch, furniture=[pole]))
+        self.assertEqual(st["fixture:0|pole"], "measure")
+        self.assertAlmostEqual(self.limits(res)["room.width", "max"], 3050, delta=2)
+
+    def test_a_slim_item_that_blocks_the_doorway_halfway(self):
+        # Beside the doorway as planned, past it in a room 300 mm wider, in the middle of it in between.
+        door = [{"wall": "near", "hinge": 1000, "latch": 1900, "opens": "out", "source": "measured", "tol": 0}]
+        rack = box("rack", [100, 400, 1800], {"right": 1605, "near": 0})  # 1295 to 1395, 505 mm left to walk through
+        bed = box("bed", [900, 1900, 400], {"left": 20, "far": 20}, access=[{"side": "right", "mm": 500}])
+        res, st = self.check(plain(room=self.room(wt=300), doors=door, furniture=[rack, bed]))
+        self.assertEqual(st["reach:bed"], "measure")
+        self.assertIn(("room.width", "max"), self.limits(res))
+
+    def test_a_window_higher_than_estimated_reaches_the_shelf_above(self):
+        window = [{**self.WINDOW[0], "sill": {"mm": 900, "source": "estimated", "tol": 60}}]
+        shelf = box("shelf", [800, 250, 200], {"left": 1000, "far": 0}, z=2130)
+        res, st = self.check(plain(windows=window, furniture=[shelf]))
+        self.assertEqual(st["window:0|shelf"], "measure")
+        self.assertAlmostEqual(self.limits(res)["windows[0].sill", "max"], 930, delta=1)
+
+    def test_a_room_can_be_too_small_and_too_large(self):
+        shelf = box("shelf", [400, 300, 1800], {"right": 2020, "far": 20})
+        bench = box("bench", [940, 400, 450], {"left": 0, "far": 600})
+        block = box("block", [1990, 400, 450], {"right": 0, "far": 600})
+        res, _ = self.check(plain(room=self.room(wt=200), windows=self.WINDOW, furniture=[shelf, bench, block]))
+        got = self.limits(res)
+        self.assertAlmostEqual(got["room.width", "min"], 2930, delta=2)
+        self.assertAlmostEqual(got["room.width", "max"], 3020, delta=2)
+
     # 2. A door may be wider than estimated (swing) or narrower (walking through)
 
     BED = box("bed", [1000, 1500, 500], {"left": 20, "far": 20}, access=[{"side": "right", "mm": 500}])

@@ -2,7 +2,7 @@
 """Check whether a furniture layout fits, taking measurement error into account.
 
 Every check runs with the numbers in room.json, and again with the uncertain lengths
-pushed to their worst plausible value, one at a time and all together. That gives three outcomes:
+anywhere in their plausible range, one at a time and all together. That gives three outcomes:
 
   fits      passes even in the worst case
   measure   passes on paper, but an estimate could break it; says which length to
@@ -27,6 +27,8 @@ import roomspec
 CELL = 25.0          # grid for the walking-path check, so path widths are good to about this much
 CHAIR_TUCK = 350.0   # how far a chair may slide under a desk
 BADGE = {"measured": "🟢", "manufacturer": "🔵", "estimated": "🟡", "conflict": "🔴"}
+PROBE = 75.0         # step when going through the possible room sizes; a covered switch is at least 80 wide
+KINDS = {"inside", "ceiling", "hit", "swing", "access", "reach", "window", "fixture"}
 BLOCKING = ("switch", "thermostat", "intercom", "panel")
 
 T = {
@@ -42,7 +44,7 @@ T = {
         "s_measure": "It fits on paper, but some estimates are too rough to order on. Measure the lengths below first.",
         "s_conflict": "It does not fit with the current numbers. Change the layout or the product.",
         "h_room": "Room", "h_first": "Measure these first", "h_conf": "Conflicts", "h_tight": "Fits only if the estimate holds", "h_ok": "Passed", "h_note": "Notes",
-        "t_first": "| Length | Now | Must be | Otherwise |\n|---|---:|---:|---|", "atleast": "at least {v:,} mm", "atmost": "at most {v:,} mm",
+        "t_first": "| Length | Now | Must be | Otherwise |\n|---|---:|---:|---|", "t_first_max": "| Length | Now | Must be | Otherwise |\n|---|---:|---:|---|", "atleast": "at least {v:,} mm", "atmost": "at most {v:,} mm",
         "h_size": "When choosing the product", "grow": "{a} can be up to {v:,} mm larger than the size used here",
         "open": "Open floor {p}%", "spot": "largest spot still free for something else {w:,} × {d:,} mm", "worst": "{a}, but {b} if the estimates are off", "worst_only": "{b} if the estimates are off",
         "width": "room width", "depth": "room depth", "long_width": "room width (left wall to right wall)", "long_depth": "room depth (near wall to far wall)", "win_width": "room width (length of the window wall)", "win_depth": "room depth (window wall to the wall opposite)", "height": "ceiling height", "leaf": "door{i} leaf width", "sill": "window{i} sill height", "item": "{a}, actual size",
@@ -67,7 +69,7 @@ T = {
         "s_measure": "계산상으론 들어가지만, 주문하기엔 추정 오차가 커요. 아래 치수부터 재보세요.",
         "s_conflict": "지금 치수로는 들어가지 않아요. 배치나 제품을 바꿔야 해요.",
         "h_room": "방", "h_first": "먼저 잴 곳", "h_conf": "안 맞는 곳", "h_tight": "추정이 맞아야 들어가는 곳", "h_ok": "통과", "h_note": "참고",
-        "t_first": "| 잴 곳 | 현재 값 | 필요한 값 | 모자라면 |\n|---|---:|---:|---|", "atleast": "{v:,}mm 이상", "atmost": "{v:,}mm 이하",
+        "t_first": "| 잴 곳 | 현재 값 | 필요한 값 | 모자라면 |\n|---|---:|---:|---|", "t_first_max": "| 잴 곳 | 현재 값 | 필요한 값 | 벗어나면 |\n|---|---:|---:|---|", "atleast": "{v:,}mm 이상", "atmost": "{v:,}mm 이하",
         "h_size": "제품을 고를 때", "grow": "{a}: 지금 넣은 크기보다 {v:,}mm까지 커도 됨",
         "open": "빈 바닥 {p}%", "spot": "다른 걸 더 놓을 수 있는 가장 큰 자리 {w:,} × {d:,}mm", "worst": "{a}, 오차가 최대면 {b}", "worst_only": "오차가 최대면 {b}",
         "width": "방 가로", "depth": "방 세로", "long_width": "방 가로 (왼쪽 벽~오른쪽 벽)", "long_depth": "방 세로 (앞벽~맞은편 벽)", "win_width": "방 가로 (창문 벽 길이)", "win_depth": "방 세로 (창문 벽~맞은편 벽)", "height": "천장 높이", "leaf": "방문{i} 폭", "sill": "창문{i} 창턱 높이", "item": "{a} 실제 크기",
@@ -142,7 +144,7 @@ def checks(L, kinds=None):
                         free = min(free, max(0, {"near": b.y0 - o.y1, "far": o.y0 - b.y1, "left": b.x0 - o.x1, "right": o.x0 - b.x1}[a["side"]]))
                 out.append(Check("access", f"{b.item.id}|{i}", free >= a["mm"], free - a["mm"], [b.item.id],
                                  a=b.item.name, mm=f"{a['mm']:,}", why=a.get("why")))
-    if want("reach") and L.doors:
+    if want("reach") and L.doors and any(b.item.access for b in L.boxes):
         width = path_widths(L)
         for b in L.boxes:
             if b.item.access:
@@ -231,25 +233,69 @@ def widest(L, width, b, a):
     return 2 * max(here) + CELL / 2 if here else 0.0
 
 
+def worst_cases(spec, knobs):
+    """Layouts with everything wrong at once, as (values, kinds of check to run on them).
+
+    Width and depth go through their whole range, because an item can be clear of a switch, a
+    window or a doorway at both ends and be in front of it in between.
+    """
+    low = {n: far for n, nom, far, _ in knobs if far < nom}
+    high = {n: far for n, nom, far, _ in knobs if far > nom}
+    both = {n: v for d in (low, high) for n, v in d.items() if not n.startswith(("doors", "windows", "room.width", "room.depth"))}
+    pick = lambda d, s: {n: v for n, v in d.items() if n.startswith(s)}
+    width, depth = (sizes(spec, k, spec.room[k].mm - spec.room[k].tol, spec.room[k].mm + spec.room[k].tol) for k in ("width", "depth"))
+    for w in width:
+        for d in depth:
+            room = {"room.width": w, "room.depth": d}
+            yield {**both, **pick(high, "doors"), **pick(low, "windows"), **room}, KINDS - {"reach"}
+            # The walking path is slow to compute, so sizes in between are skipped when nothing can slide past anything.
+            path = (w in (width[0], width[-1]) or slides(spec, "width")) and (d in (depth[0], depth[-1]) or slides(spec, "depth"))
+            yield {**both, **pick(low, "doors"), **pick(high, "windows"), **room}, {"window", "reach"} if path else {"window"}
+
+
+def slides(spec, side):
+    """Items placed from the wall that moves when the room is larger. Everything else counts from the opposite wall."""
+    return [it for it in spec.items if {"width": "right", "depth": "far"}[side] in it.place]
+
+
+def sizes(spec, side, a, b):
+    """Room sizes to try from a to b: small steps, plus those that put a sliding item right in the middle of a doorway."""
+    if a == b:
+        return [a]
+    n = math.ceil(abs(b - a) / PROBE)
+    out = {a + (b - a) * i / n for i in range(n)} | {b}
+    wall, axis = {"width": ("right", 0), "depth": ("far", 1)}[side]
+    for box in spec.layout().boxes:
+        if wall in box.item.place:
+            middle = spec.room[side].mm - (box.rect[2 * axis] + box.rect[2 * axis + 1]) / 2
+            out |= {d["hinge"] + d["dir"] * d["leaf"].mm / 2 + middle for d in spec.doors if d["wall"] in (("near", "far") if side == "width" else ("left", "right"))}
+    return sorted((v for v in out if min(a, b) <= v <= max(a, b)), reverse=b < a)
+
+
 def evaluate(spec):
     knobs = [k for k in spec.knobs() if k[1] != k[2]]
     layout = lambda over, kinds=None: {c.id: c for c in checks(spec.layout(over), kinds)}
     nominal = layout({})
-    # Everything wrong at once, with doors at their widest and then at their narrowest. Each length is
-    # also tried alone, because two errors can hide each other: an item pushed toward a window by one
-    # and past it by the other.
-    joint = [{n: far for n, _, far, _ in reversed(knobs)}, {n: far for n, _, far, _ in knobs}]
-    joint = [(over, layout(over)) for over in (joint if joint[0] != joint[1] else joint[:1])]
-    single = [(k, layout({k[0]: k[2]})) for k in knobs]
-    runs = [found for _, found in joint + single]
+    joint = [(over, layout(over, kinds)) for over, kinds in worst_cases(spec, knobs)]
+    # Each length is also tried alone, because two errors can hide each other: an item pushed toward
+    # a window by one and past it by the other.
+    single = []
+    for k in knobs:
+        side = k[0][5:] if k[0] in ("room.width", "room.depth") else None
+        values = [v for v in sizes(spec, side, k[1], k[2]) if v != k[1]] if side else [k[2]]
+        path = side and slides(spec, side)
+        single.append((k, [(v, layout({k[0]: v}, KINDS if path or v == values[-1] else KINDS - {"reach"})) for v in values]))
+    runs = [found for _, found in joint] + [found for _, tries in single for _, found in tries]
+    stated = {n: abs(nom - far) for n, nom, far, _ in knobs}
+    now, source = {k[0]: k[1] for k in knobs}, {k[0]: k[3] for k in knobs}
     rows, limits, tried = [], {}, {}
 
-    def limit(c, name, nom, far, source, need):
+    def limit(c, name, nom, far, src, need):
         sense = "min" if far < nom else "max"
         best = limits.get((name, sense))
         if best is None or (need > best["limit"] if sense == "min" else need < best["limit"]):
-            limits[name, sense] = {"length": name, "now": nom, "source": source, "limit": need, "sense": sense, "because": c, "tol": abs(nom - far)}
-        return {"length": name, "limit": need}
+            limits[name, sense] = {"length": name, "now": nom, "source": src, "limit": need, "sense": sense, "because": c, "tol": stated[name]}
+        return {"length": name, "limit": need, "sense": sense}
 
     # A check may exist only in a worst case, e.g. when an item reaches the window only in a smaller room.
     for key in dict.fromkeys(i for found in [nominal] + runs for i in found):
@@ -265,20 +311,24 @@ def evaluate(spec):
         elif not loose and any(not x.ok for x in seen):
             status = "measure"
             bad = min((x for x in seen if not x.ok), key=lambda x: math.inf if x.margin is None else x.margin)
-            for (name, nom, far, source), found in single:
-                if key not in found or found[key].ok:
+            for (name, nom, far, src), tries in single:
+                broken = next((v for v, found in tries if key in found and not found[key].ok), None)
+                if broken is None:
                     continue
-                good, broken = nom, far  # bisect for the value where the check flips
+                good = nom  # bisect for the value where the check flips
                 while abs(good - broken) > 1:
                     mid = (good + broken) / 2
                     if (name, mid, c.kind) not in tried:
                         tried[name, mid, c.kind] = layout({name: mid}, {c.kind})
                     hit = tried[name, mid, c.kind].get(key)
                     good, broken = (mid, broken) if hit is None or hit.ok else (good, mid)
-                blame.append(limit(c, name, nom, far, source, math.ceil(good - 0.5) if far < nom else math.floor(good + 0.5)))
-            if not blame:
-                over = next(over for over, found in joint if key in found and not found[key].ok)
-                blame = [limit(c, *k) for k in together(spec, key, c.kind, [k for k in knobs if over[k[0]] == k[2]])]
+                blame.append(limit(c, name, nom, far, src, math.ceil(good - 0.5) if far < nom else math.floor(good + 0.5)))
+            # Combinations that break it without any of the lengths named so far being off in that direction.
+            for over, found in joint:
+                moved = lambda b: over.get(b["length"], 0) < now[b["length"]] if b["sense"] == "min" else over.get(b["length"], 0) > now[b["length"]]
+                if key in found and not found[key].ok and not any(moved(b) for b in blame):
+                    off = [(n, now[n], v, source[n]) for n, v in over.items() if n in now and v != now[n]]
+                    blame += [limit(c, *k) for k in together(spec, key, c.kind, off)]
         rows.append({"check": c, "status": status, "blame": blame, "worst": bad})
     verdict = "conflict" if any(r["status"] == "conflict" for r in rows) else "measure" if any(r["status"] == "measure" for r in rows) else "fits"
     if not spec.items:
@@ -299,7 +349,7 @@ def together(spec, key, kind, knobs):
     """Limits for a check that no single error breaks, but several do together.
 
     Returns (name, nominal, worst, source, limit) for a small set of lengths. When all of them
-    stay within their limit the check passes, however wrong everything else is.
+    stay within their limit the check passes, with everything else as wrong as in `knobs`.
     """
     def ok(values):
         c = {x.id: x for x in checks(spec.layout(values), {kind})}.get(key)
@@ -443,7 +493,7 @@ def report_md(spec, res):
     if bad:
         out += [f"## 🔴 {t['h_conf']}", ""] + [f"- {say(t, r['check'])} → **{margin_text(spec, t, r['check']) or '✗'}**" for r in bad] + [""]
     if res["measure_first"]:
-        out += [f"## 📏 {t['h_first']}", "", t["t_first"]]
+        out += [f"## 📏 {t['h_first']}", "", t["t_first_max" if any(m["sense"] == "max" for m in res["measure_first"]) else "t_first"]]
         for m in res["measure_first"]:
             out.append(f"| **{length_name(spec, t, m['length'], True)}** | {BADGE[m['source']]} {m['now']:,.0f} | **{need_text(t, m)}** | {say(t, m['because'])} ✗ |")
         out.append("")
@@ -451,7 +501,7 @@ def report_md(spec, res):
     if tight:
         out += [f"## 🟡 {t['h_tight']}", ""]
         out += [f"- {say(t, r['check'])}" + (f" · {both_margins(spec, t, r)}" if both_margins(spec, t, r) else "")
-                + (" ← " + ", ".join(length_name(spec, t, b["length"]) for b in r["blame"]) if r["blame"] else "") for r in tight] + [""]
+                + (" ← " + ", ".join(dict.fromkeys(length_name(spec, t, b["length"]) for b in r["blame"])) if r["blame"] else "") for r in tight] + [""]
     if res["sizes"]:
         out += [f"## 🔎 {t['h_size']}", ""] + ["- " + size_text(spec, t, m) for m in res["sizes"]] + [""]
     ok = passed_lines(spec, res)
@@ -495,7 +545,7 @@ def report_json(spec, res):
                                "need": need_text(t, m), "because": say(t, m["because"])} for m in res["measure_first"]],
             "product_limits": [{"item": m["length"][10:], "max_extra_mm": m["limit"], "text": size_text(spec, t, m)} for m in res["sizes"]],
             "checks": [{"id": r["check"].id, "status": r["status"], "text": say(t, r["check"]), "margin": None if r["check"].margin is None or math.isinf(r["check"].margin) else round(r["check"].margin),
-                        "detail": both_margins(spec, t, r), "items": r["check"].items, "depends_on": [b["length"] for b in r["blame"]]} for r in res["rows"]],
+                        "detail": both_margins(spec, t, r), "items": r["check"].items, "depends_on": list(dict.fromkeys(b["length"] for b in r["blame"]))} for r in res["rows"]],
             "notes": notes(spec, res)}
 
 

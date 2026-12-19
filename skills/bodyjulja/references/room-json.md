@@ -49,7 +49,7 @@ Room width, depth, height and window sill can be a plain number or `{ "mm", "sou
 | `manufacturer` | you read it on the linked product page | 5 |
 | `estimated` | everything else | 200 for width and depth, 100 for height and sill, 50 for furniture and door leaf |
 
-`tol` is how far off the number may be, 0 or more. Take it from `calibrate.py` when you have it. Rooms are checked smaller, furniture larger, and doors both ways: wider for the swing, narrower for walking through.
+`tol` is how far off the number may be, 0 or more. Take it from `calibrate.py` when you have it. Room size, door width and window height are checked in both directions, furniture larger only. Positions (`hinge`, `from`, `at`) have no tolerance, so measure them when something is close.
 
 ## Fields
 
