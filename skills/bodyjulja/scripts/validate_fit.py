@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check whether a furniture layout fits, taking measurement error into account.
 
-Every check runs twice: with the numbers in room.json, and with every uncertain
-length pushed to its worst plausible value. That gives three outcomes:
+Every check runs with the numbers in room.json, and again with the uncertain lengths
+pushed to their worst plausible value, one at a time and all together. That gives three outcomes:
 
   fits      passes even in the worst case
   measure   passes on paper, but an estimate could break it; says which length to
@@ -44,7 +44,7 @@ T = {
         "h_room": "Room", "h_first": "Measure these first", "h_conf": "Conflicts", "h_tight": "Fits only if the estimate holds", "h_ok": "Passed", "h_note": "Notes",
         "t_first": "| Length | Now | Must be | Otherwise |\n|---|---:|---:|---|", "atleast": "at least {v:,} mm", "atmost": "at most {v:,} mm",
         "h_size": "When choosing the product", "grow": "{a} can be up to {v:,} mm larger than the size used here",
-        "open": "Open floor {p}%", "spot": "largest spot still free for something else {w:,} × {d:,} mm", "worst": "{a}, but {b} if the estimates are off",
+        "open": "Open floor {p}%", "spot": "largest spot still free for something else {w:,} × {d:,} mm", "worst": "{a}, but {b} if the estimates are off", "worst_only": "{b} if the estimates are off",
         "width": "room width", "depth": "room depth", "long_width": "room width (left wall to right wall)", "long_depth": "room depth (near wall to far wall)", "win_width": "room width (length of the window wall)", "win_depth": "room depth (window wall to the wall opposite)", "height": "ceiling height", "leaf": "door{i} leaf width", "sill": "window{i} sill height", "item": "{a}, actual size",
         "n_unproven": "{a}: tagged manufacturer but has no spec_url, so it is treated as an estimate (±{t:g} mm)",
         "n_access": "{a}: no access zone given, so opening and standing room were not checked",
@@ -69,7 +69,7 @@ T = {
         "h_room": "방", "h_first": "먼저 잴 곳", "h_conf": "안 맞는 곳", "h_tight": "추정이 맞아야 들어가는 곳", "h_ok": "통과", "h_note": "참고",
         "t_first": "| 잴 곳 | 현재 값 | 필요한 값 | 모자라면 |\n|---|---:|---:|---|", "atleast": "{v:,}mm 이상", "atmost": "{v:,}mm 이하",
         "h_size": "제품을 고를 때", "grow": "{a}: 지금 넣은 크기보다 {v:,}mm까지 커도 됨",
-        "open": "빈 바닥 {p}%", "spot": "다른 걸 더 놓을 수 있는 가장 큰 자리 {w:,} × {d:,}mm", "worst": "{a}, 오차가 최대면 {b}",
+        "open": "빈 바닥 {p}%", "spot": "다른 걸 더 놓을 수 있는 가장 큰 자리 {w:,} × {d:,}mm", "worst": "{a}, 오차가 최대면 {b}", "worst_only": "오차가 최대면 {b}",
         "width": "방 가로", "depth": "방 세로", "long_width": "방 가로 (왼쪽 벽~오른쪽 벽)", "long_depth": "방 세로 (앞벽~맞은편 벽)", "win_width": "방 가로 (창문 벽 길이)", "win_depth": "방 세로 (창문 벽~맞은편 벽)", "height": "천장 높이", "leaf": "방문{i} 폭", "sill": "창문{i} 창턱 높이", "item": "{a} 실제 크기",
         "n_unproven": "{a}: 제조사 규격으로 적혀 있지만 spec_url이 없어 추정치(±{t:g}mm)로 계산",
         "n_access": "{a}: 사용 공간이 지정되지 않아 여닫기·앉는 공간은 검사하지 않음",
@@ -112,13 +112,11 @@ def checks(L, kinds=None):
     if want("hit"):
         for i, a in enumerate(L.boxes):
             for b in L.boxes[i + 1:]:
-                if a.item.z + a.item.size[2] <= b.item.z or b.item.z + b.item.size[2] <= a.item.z:
-                    continue  # one stands on (or well above) the other
                 gx, gy = spread(a.x0, a.x1, b.x0, b.x1), spread(a.y0, a.y1, b.y0, b.y1)
-                gz = spread(a.z0, a.z1, b.z0, b.z1)
+                gz = spread(a.z0, a.z1, b.z0, b.z1)  # 0 when one stands on the other
                 gap = max(gx, gy, gz)
                 tucked = {a.item.category, b.item.category} in ({"chair", "desk"}, {"chair", "table"}) and gap >= -CHAIR_TUCK
-                out.append(Check("hit", f"{a.item.id}|{b.item.id}", gap >= 0 or tucked, max(gap, 0) if tucked else gap,
+                out.append(Check("hit", f"{a.item.id}|{b.item.id}", gap >= -1e-6 or tucked, max(gap, 0) if tucked else gap,
                                  [a.item.id, b.item.id], a=a.item.name, b=b.item.name))
     if want("swing"):
         for i, d in enumerate(L.doors):
@@ -137,7 +135,7 @@ def checks(L, kinds=None):
             for i, a in enumerate(b.item.access):
                 free = L.gap_to_wall(b, a["side"])
                 for o in L.boxes:
-                    if o is b or o.item.movable or o.z0 > 1900 or o.z1 <= b.z0:
+                    if o is b or o.item.movable or o.z0 > 1900 or o.z1 <= b.z0 + 1e-6:
                         continue
                     x0, x1, y0, y1 = L.zone(b, a["side"], 1e5)
                     if spread(x0, x1, o.x0, o.x1) < -1 and spread(y0, y1, o.y0, o.y1) < -1:
@@ -189,7 +187,7 @@ def path_widths(L):
             if end > pos:
                 solid.append({"near": (pos, end, 0, 0), "far": (pos, end, L.D, L.D), "left": (0, 0, pos, end), "right": (L.W, L.W, pos, end)}[wall])
             pos = d["hi"] if d else n
-    key = (L.W, L.D, tuple(solid), tuple((d["wall"], d["lo"], d["hi"]) for d in L.doors))
+    key = (L.W, L.D, L.spec.path_mm, tuple(solid), tuple((d["wall"], d["lo"], d["hi"]) for d in L.doors))
     if key not in _paths:  # many what-if runs (ceiling height, chairs, sills) share one floor plan
         _paths[key] = _search(L, solid)
     return _paths[key]
@@ -210,9 +208,11 @@ def _search(L, solid):
 
     best, heap = {}, []
     for d in L.doors:
+        # The grid is too coarse to tell 490 from 500, but the width of a door is known exactly.
+        cap = math.inf if d["leaf"] >= L.spec.path_mm else max(d["leaf"] - CELL, 0) / 2
         for k in range(int(math.ceil(d["lo"] / CELL)), int(d["hi"] // CELL) + 1):
             c = {"near": (k, 0), "far": (k, ny - 1), "left": (0, k), "right": (nx - 1, k)}[d["wall"]]
-            heapq.heappush(heap, (-room_at(c), c))
+            heapq.heappush(heap, (-min(room_at(c), cap), c))
     while heap:
         w, c = heapq.heappop(heap)
         if c in best or w == 0:
@@ -233,45 +233,52 @@ def widest(L, width, b, a):
 
 def evaluate(spec):
     knobs = [k for k in spec.knobs() if k[1] != k[2]]
-    nominal = checks(spec.layout())
-    worst = {c.id: c for c in checks(spec.layout({n: w for n, _, w, _ in knobs}))}
-    rows, limits = [], {}
-    single, tried = {}, {}
-    for c in nominal:
+    layout = lambda over, kinds=None: {c.id: c for c in checks(spec.layout(over), kinds)}
+    nominal = layout({})
+    # Everything wrong at once, with doors at their widest and then at their narrowest. Each length is
+    # also tried alone, because two errors can hide each other: an item pushed toward a window by one
+    # and past it by the other.
+    joint = [{n: far for n, _, far, _ in reversed(knobs)}, {n: far for n, _, far, _ in knobs}]
+    joint = [(over, layout(over)) for over in (joint if joint[0] != joint[1] else joint[:1])]
+    single = [(k, layout({k[0]: k[2]})) for k in knobs]
+    runs = [found for _, found in joint + single]
+    rows, limits, tried = [], {}, {}
+
+    def limit(c, name, nom, far, source, need):
+        sense = "min" if far < nom else "max"
+        best = limits.get((name, sense))
+        if best is None or (need > best["limit"] if sense == "min" else need < best["limit"]):
+            limits[name, sense] = {"length": name, "now": nom, "source": source, "limit": need, "sense": sense, "because": c, "tol": abs(nom - far)}
+        return {"length": name, "limit": need}
+
+    # A check may exist only in a worst case, e.g. when an item reaches the window only in a smaller room.
+    for key in dict.fromkeys(i for found in [nominal] + runs for i in found):
+        seen = [found[key] for found in runs if key in found]
+        c = nominal.get(key) or Check(seen[0].kind, key.split(":", 1)[1], True, None, seen[0].items, **seen[0].words)
         if c.kind == "power":
             continue
-        status, blame = "fits", []
+        status, blame, bad = "fits", [], None
         # Chairs get pushed around; a tight chair is covered by the access zone beside it.
         loose = c.kind == "hit" and any(i.movable for i in spec.items if i.id in c.items)
-        bad = None if loose else worst.get(c.id)
         if not c.ok:
             status = "conflict"
-        elif bad is not None and not bad.ok:
+        elif not loose and any(not x.ok for x in seen):
             status = "measure"
-            for name, nom, far, source in knobs:
-                if name not in single:
-                    single[name] = {x.id: x for x in checks(spec.layout({name: far}))}
-                one = single[name].get(c.id)
-                if one is None or one.ok:
+            bad = min((x for x in seen if not x.ok), key=lambda x: math.inf if x.margin is None else x.margin)
+            for (name, nom, far, source), found in single:
+                if key not in found or found[key].ok:
                     continue
                 good, broken = nom, far  # bisect for the value where the check flips
                 while abs(good - broken) > 1:
                     mid = (good + broken) / 2
                     if (name, mid, c.kind) not in tried:
-                        tried[name, mid, c.kind] = {x.id: x for x in checks(spec.layout({name: mid}), {c.kind})}
-                    hit = tried[name, mid, c.kind].get(c.id)
+                        tried[name, mid, c.kind] = layout({name: mid}, {c.kind})
+                    hit = tried[name, mid, c.kind].get(key)
                     good, broken = (mid, broken) if hit is None or hit.ok else (good, mid)
-                need = math.ceil(good - 0.5) if far < nom else math.floor(good + 0.5)
-                blame.append({"length": name, "limit": need})
-                best = limits.get(name)
-                if best is None or (need > best["limit"] if far < nom else need < best["limit"]):
-                    limits[name] = {"length": name, "now": nom, "source": source, "limit": need,
-                                    "sense": "min" if far < nom else "max", "because": c}
-            if not blame:  # only several errors together break it: the lengths that eat into the margin
-                for name, nom, far, source in knobs:
-                    one = single.setdefault(name, {x.id: x for x in checks(spec.layout({name: far}))}).get(c.id)
-                    if one is not None and c.margin is not None and one.margin is not None and one.margin < c.margin - 1:
-                        blame.append({"length": name, "limit": None})
+                blame.append(limit(c, name, nom, far, source, math.ceil(good - 0.5) if far < nom else math.floor(good + 0.5)))
+            if not blame:
+                over = next(over for over, found in joint if key in found and not found[key].ok)
+                blame = [limit(c, *k) for k in together(spec, key, c.kind, [k for k in knobs if over[k[0]] == k[2]])]
         rows.append({"check": c, "status": status, "blame": blame, "worst": bad})
     verdict = "conflict" if any(r["status"] == "conflict" for r in rows) else "measure" if any(r["status"] == "measure" for r in rows) else "fits"
     if not spec.items:
@@ -282,11 +289,46 @@ def evaluate(spec):
         own = [r["status"] for r in rows if it.id in r["check"].items]
         per_item[it.id] = max(own, key=rank.get) if own else "fits"
     # Most fragile first: how much of the stated error has to come true before it breaks.
-    order = {n: abs(nom - far) for n, nom, far, _ in knobs}
-    first = sorted(limits.values(), key=lambda m: abs(m["limit"] - m["now"]) / order[m["length"]])
+    first = sorted(limits.values(), key=lambda m: abs(m["limit"] - m["now"]) / m["tol"])
     return {"verdict": verdict, "rows": rows, "measure_first": [m for m in first if not m["length"].startswith("furniture.")],
             "sizes": [m for m in first if m["length"].startswith("furniture.")], "items": per_item,
-            "power": [c for c in nominal if c.kind == "power"], "space": free_space(spec.layout())}
+            "power": [c for c in nominal.values() if c.kind == "power"], "space": free_space(spec.layout())}
+
+
+def together(spec, key, kind, knobs):
+    """Limits for a check that no single error breaks, but several do together.
+
+    Returns (name, nominal, worst, source, limit) for a small set of lengths. When all of them
+    stay within their limit the check passes, however wrong everything else is.
+    """
+    def ok(values):
+        c = {x.id: x for x in checks(spec.layout(values), {kind})}.get(key)
+        return c is None or c.ok
+
+    worst = {k[0]: k[2] for k in knobs}
+    # A tape measure settles a room length; a product's size is harder to pin down. So first look
+    # for limits on the room alone, with every product at its largest.
+    free = [k for k in knobs if not k[0].startswith("furniture.")]
+    if not free or not ok({**worst, **{k[0]: k[1] for k in free}}):
+        free = knobs
+    part = lambda s: {n: nom + s * (far - nom) for n, nom, far, _ in free}
+    good, broken = 0.0, 1.0  # share of the stated error that is still fine
+    while (broken - good) * max(abs(k[1] - k[2]) for k in free) > 0.02:
+        mid = (good + broken) / 2
+        good, broken = (mid, broken) if ok({**worst, **part(mid)}) else (good, mid)
+    while True:
+        value = {}
+        for n, nom, far, _ in free:  # whole millimetres, rounded to the safe side
+            v = part(good)[n]
+            value[n] = min(math.ceil(v - 0.05), nom) if far < nom else max(math.floor(v + 0.05), nom)
+        if good == 0 or ok({**worst, **value}):
+            break
+        good = max(0.0, good - 0.05)
+    for n, nom, far, _ in sorted(free, key=lambda k: abs(k[1] - k[2])):  # drop lengths that do not matter
+        rest = {m: v for m, v in value.items() if m != n}
+        if rest and ok({**worst, **rest}):
+            value = rest
+    return [(*k, value[k[0]]) for k in free if k[0] in value]
 
 
 def free_space(L):
@@ -352,7 +394,9 @@ def margin_text(spec, t, c):
 
 def both_margins(spec, t, r):
     """As planned, and with every estimate at its worst."""
-    return t["worst"].format(a=margin_text(spec, t, r["check"]), b=margin_text(spec, t, r["worst"])) if r["status"] == "measure" else margin_text(spec, t, r["check"])
+    a = margin_text(spec, t, r["check"])
+    b = margin_text(spec, t, r["worst"]) if r["status"] == "measure" else ""
+    return t["worst" if a else "worst_only"].format(a=a, b=b) if b else a
 
 
 def size_text(spec, t, m):
@@ -406,7 +450,7 @@ def report_md(spec, res):
     tight = [r for r in res["rows"] if r["status"] == "measure"]
     if tight:
         out += [f"## 🟡 {t['h_tight']}", ""]
-        out += [f"- {say(t, r['check'])} · {both_margins(spec, t, r)}"
+        out += [f"- {say(t, r['check'])}" + (f" · {both_margins(spec, t, r)}" if both_margins(spec, t, r) else "")
                 + (" ← " + ", ".join(length_name(spec, t, b["length"]) for b in r["blame"]) if r["blame"] else "") for r in tight] + [""]
     if res["sizes"]:
         out += [f"## 🔎 {t['h_size']}", ""] + ["- " + size_text(spec, t, m) for m in res["sizes"]] + [""]

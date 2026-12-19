@@ -49,7 +49,7 @@ Room width, depth, height and window sill can be a plain number or `{ "mm", "sou
 | `manufacturer` | you read it on the linked product page | 5 |
 | `estimated` | everything else | 200 for width and depth, 100 for height and sill, 50 for furniture and door leaf |
 
-`tol` is how far off the number may be. Take it from `calibrate.py` when you have it.
+`tol` is how far off the number may be, 0 or more. Take it from `calibrate.py` when you have it. Rooms are checked smaller, furniture larger, and doors both ways: wider for the swing, narrower for walking through.
 
 ## Fields
 
@@ -70,7 +70,7 @@ Room width, depth, height and window sill can be a plain number or `{ "mm", "sou
 | `facing` | The wall its front looks at. A desk against the right wall faces `left`. A bed's front is its foot end. A chair faces the desk. |
 | `access` | Free depth needed on a side to use the item. `side` is a wall direction, `why` appears in the report. Use several entries if several sides matter. |
 | `category` | `desk`, `table`, `bed`, `wardrobe`, `shelf`, `chair`, `sofa`, `monitor`, `pc` or `other`. Sets its shape in 3D. `chair` also counts as movable: it may slide up to 350 mm under a desk and never blocks a path. |
-| `z` | Height it stands on, for things on a desk or wall. |
+| `z` | Height it stands on, for things on a desk or wall. Use the exact height of the desk for things on it; they then go up and down with it. |
 | `owned` | Already there; not counted in the shopping total. |
 | `price` | In `currency`. Leave it out if you did not see one. |
 

@@ -5,6 +5,7 @@ Coordinates: stand with your back to the `near` wall, facing the `far` wall
 +y runs toward the far wall, +z runs up. Everything is in millimetres.
 """
 import json
+import math
 from pathlib import Path
 
 WALLS = ("near", "far", "left", "right")
@@ -26,6 +27,13 @@ class Dim:
         self.mm, self.source, self.tol = float(mm), source, float(tol)
 
 
+def _tol(raw, where):
+    """A tolerance widens the worst case. Negative or NaN would turn it into a best case."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw < 0:
+        raise SpecError(f"{where}: tol must be 0 or a positive number in mm, got {raw!r}")
+    return float(raw)
+
+
 def _dim(raw, where, default_source="estimated", est_tol=None):
     d = raw if isinstance(raw, dict) else {"mm": raw}
     mm, source = d.get("mm"), d.get("source", default_source)
@@ -36,7 +44,7 @@ def _dim(raw, where, default_source="estimated", est_tol=None):
     tol = d.get("tol")
     if tol is None:
         tol = est_tol if source == "estimated" and est_tol is not None else DEFAULT_TOL[source]
-    return Dim(mm, source, tol)
+    return Dim(mm, source, _tol(tol, where))
 
 
 def _need(d, key, where):
@@ -85,7 +93,7 @@ class Item:
         self.unproven = claimed == "manufacturer" and not self.url
         self.source = "estimated" if self.unproven else claimed
         tol = raw.get("tol")
-        self.tol = float(tol if tol is not None else {"measured": 10, "manufacturer": 5, "estimated": 50}[self.source])
+        self.tol = _tol(tol if tol is not None else {"measured": 10, "manufacturer": 5, "estimated": 50}[self.source], where)
 
     @property
     def movable(self):
@@ -129,11 +137,27 @@ class Spec:
         dup = {i for i in ids if ids.count(i) > 1}
         if dup:
             raise SpecError(f"furniture ids must be unique, repeated: {', '.join(sorted(dup))}")
+        self.supports = self._supports()
+
+    def _supports(self):
+        """[(item, the items it stands on)], lowest first. Something at desk height beside the desk hangs on the wall."""
+        W, D = self.room["width"].mm, self.room["depth"].mm
+        boxes, out = [Box(it, W, D, 0.0) for it in self.items], []
+        for a in sorted(boxes, key=lambda b: b.z0):
+            under = [s.item for s in boxes if s is not a and abs(s.z1 - a.z0) <= 1
+                     and min(a.x1, s.x1) - max(a.x0, s.x0) > 1 and min(a.y1, s.y1) - max(a.y0, s.y0) > 1]
+            if under:
+                out.append((a.item, under))
+        return out
 
     def knobs(self):
-        """Every uncertain length as (name, nominal, worst case, source)."""
+        """Every uncertain length as (name, nominal, worst case, source).
+
+        A door is listed twice: wider sweeps more floor, narrower leaves less room to walk through.
+        """
         out = [(f"room.{k}", d.mm, d.mm - d.tol, d.source) for k, d in self.room.items()]
-        out += [(f"doors[{i}].leaf", d["leaf"].mm, d["leaf"].mm + d["leaf"].tol, d["source"]) for i, d in enumerate(self.doors) if d["opens"] != "slide"]
+        out += [(f"doors[{i}].leaf", d["leaf"].mm, d["leaf"].mm + d["leaf"].tol, d["source"]) for i, d in enumerate(self.doors) if d["opens"] == "in"]
+        out += [(f"doors[{i}].leaf", d["leaf"].mm, max(d["leaf"].mm - d["leaf"].tol, 0.0), d["source"]) for i, d in enumerate(self.doors)]
         out += [(f"windows[{i}].sill", w["sill"].mm, w["sill"].mm - w["sill"].tol, w["sill"].source) for i, w in enumerate(self.windows)]
         out += [(f"furniture.{it.id}", 0.0, it.tol, it.source) for it in self.items]
         return out
@@ -146,7 +170,7 @@ class Spec:
 class Box:
     """One placed item as an axis-aligned box."""
 
-    def __init__(self, item, W, D, grow):
+    def __init__(self, item, W, D, grow, lift=0.0):
         self.item = item
         w, d, h = (v + grow for v in item.size)
         dx, dy = (w, d) if item.facing in ("near", "far") else (d, w)
@@ -154,7 +178,8 @@ class Box:
         self.x0 = p["left"] if "left" in p else W - p["right"] - dx
         self.y0 = p["near"] if "near" in p else D - p["far"] - dy
         self.x1, self.y1 = self.x0 + dx, self.y0 + dy
-        self.z0, self.z1 = item.z, item.z + h
+        self.z0 = item.z + lift
+        self.z1 = self.z0 + h
 
     @property
     def rect(self):
@@ -166,7 +191,11 @@ class Layout:
         get = lambda name, dim: over.get(name, dim.mm)
         self.spec = spec
         self.W, self.D, self.H = (get(f"room.{k}", spec.room[k]) for k in ("width", "depth", "height"))
-        self.boxes = [Box(it, self.W, self.D, over.get(f"furniture.{it.id}", 0.0)) for it in spec.items]
+        grow = {it.id: over.get(f"furniture.{it.id}", 0.0) for it in spec.items}
+        lift = {}  # what stands on a desk goes up with it when the desk is taller than entered
+        for it, under in spec.supports:
+            lift[it.id] = max(grow[s.id] + lift.get(s.id, 0.0) for s in under)
+        self.boxes = [Box(it, self.W, self.D, grow[it.id], lift.get(it.id, 0.0)) for it in spec.items]
         self.doors = [dict(d, leaf=get(f"doors[{i}].leaf", d["leaf"])) for i, d in enumerate(spec.doors)]
         for d in self.doors:
             a, b = d["hinge"], d["hinge"] + d["dir"] * d["leaf"]

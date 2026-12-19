@@ -107,7 +107,7 @@ def build(spec, photos=(), pano=None):
                       "product": " ".join(x for x in (it.raw.get("brand"), it.raw.get("model")) if x),
                       "box": [b.x0, b.x1, b.y0, b.y1, b.z0, b.z1], "parts": [list(p) for p in roomspec.placed_parts(b)]})
     data = {"name": spec.name, "room": {"w": L.W, "d": L.D, "h": L.H}, "walls": [wall_boxes(L, w) for w in roomspec.WALLS], "items": items,
-            "doors": [door_data(L, d) for d in L.doors], "report": report, "text": {**W.get(spec.lang, W["en"]), **{k: v for k, v in fit.words(spec).items() if k.startswith("v_") or k == "h_first"}},
+            "doors": [door_data(L, d) for d in L.doors], "report": report, "text": {**W.get(spec.lang, W["en"]), **{k: v for k, v in fit.words(spec).items() if k.startswith("v_") or k in ("h_first", "h_size")}},
             "zones": [{"rect": clip(L, L.zone(b, a["side"], a["mm"])), "status": state.get(f"access:{b.item.id}|{i}", "fits")} for b in L.boxes for i, a in enumerate(b.item.access)],
             "photos": [{"label": l, "src": embed(p, 1600)} for l, p in photos], "pano": embed(pano, 4096) if pano else None}
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")

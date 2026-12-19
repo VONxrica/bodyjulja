@@ -56,6 +56,7 @@ def render(spec, res):
     vcol = {"fits": SRC["measured"], "measure": "#9A6A00", "conflict": STATUS["conflict"], "empty": SOFT}[res["verdict"]]
     text(36, 70, ft["v_" + res["verdict"]], 14, vcol, weight=700)
     first = " · ".join(f"{fit.length_name(spec, ft, m['length'])} {fit.need_text(ft, m)}" for m in res["measure_first"][:3])
+    first = first or " · ".join(fit.size_text(spec, ft, m) for m in res["sizes"][:2])
     if res["verdict"] == "empty":
         first = ft["s_empty"]
     if first:

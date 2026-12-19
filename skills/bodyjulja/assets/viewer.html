@@ -68,10 +68,11 @@ const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=
 
 /* ---------- side panel ---------- */
 $("name").textContent=D.name;$("verdict").textContent=T["v_"+D.report.verdict];$("verdict").className=D.report.verdict;$("summary").textContent=D.report.summary;
+if(D.report.product_limits.length){$("first").append(el("h2","",T.h_size),...D.report.product_limits.map(m=>el("p","",m.text)))}
 if(D.report.measure_first.length){
   const dl=el("dl");
   for(const m of D.report.measure_first){const r=el("div","need");r.append(el("dt","",m.label),el("dd","",m.need),el("small","",T.now+" "+m.now.toLocaleString()+" mm"),el("small","",T.breaks+" → "+m.because));dl.append(r)}
-  $("first").append(el("h2","",T.h_first),dl);
+  $("first").prepend(el("h2","",T.h_first),dl);
 }
 const ul=el("ul");if(D.items.length)$("list").append(el("h2","",T.items),ul);
 let chosen=null;

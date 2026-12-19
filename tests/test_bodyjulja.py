@@ -173,6 +173,121 @@ class Checks(unittest.TestCase):
         self.assertEqual(run(base=plain())[0]["verdict"], "empty")
 
 
+class Uncertainty(unittest.TestCase):
+    """Regressions fixed in v0.1.1. Each of these layouts used to get a wrong or unusable verdict."""
+
+    def check(self, base, verdict="measure"):
+        res, st = run(base=base)
+        self.assertEqual(res["verdict"], verdict, {k: v for k, v in st.items() if v != "fits"})
+        for lang in ("en", "ko"):
+            spec = roomspec.Spec({**base, "lang": lang})
+            out = fit.evaluate(spec)
+            text = fit.report_md(spec, out)
+            for broken in ("· ,", "inf", "nan", "None"):
+                self.assertNotIn(broken, text)
+            json.dumps(fit.report_json(spec, out), allow_nan=False)
+        if verdict == "measure":
+            self.assertTrue(res["measure_first"] or res["sizes"], "nothing to measure")
+        return res, st
+
+    def limits(self, res):
+        return {(m["length"], m["sense"]): m["limit"] for m in res["measure_first"] + res["sizes"]}
+
+    def room(self, width=3000, depth=4000, wt=0, dt=0):
+        return {"width": {"mm": width, "source": "estimated", "tol": wt}, "depth": {"mm": depth, "source": "estimated", "tol": dt},
+                "height": {"mm": 2400, "source": "measured", "tol": 0}, "skirting": 0}
+
+    WINDOW = [{"wall": "far", "from": 1000, "width": 800, "sill": {"mm": 900, "source": "measured", "tol": 0}, "height": 1200}]
+
+    # 1. Checks that exist only in the worst case
+
+    def test_a_window_that_is_only_blocked_in_the_worst_case(self):
+        shelf = box("shelf", [400, 300, 1800], {"right": 780, "far": 20})  # 20 mm clear of the window as planned
+        res, st = self.check(plain(room=self.room(wt=200), windows=self.WINDOW, furniture=[shelf]))
+        self.assertEqual((st["window:0|shelf"], res["items"]["shelf"]), ("measure", "measure"))
+        self.assertAlmostEqual(self.limits(res)["room.width", "min"], 2980, delta=2)
+
+    def test_two_errors_that_hide_each_other(self):
+        # Less depth pushes the shelf into the window; less width as well moves it clear again.
+        shelf = box("shelf", [400, 300, 1800], {"right": 1900, "near": 3350})
+        res, _ = self.check(plain(room=self.room(wt=200, dt=200), windows=self.WINDOW, furniture=[shelf]))
+        self.assertAlmostEqual(self.limits(res)["room.depth", "min"], 3950, delta=2)
+
+    # 2. A door may be wider than estimated (swing) or narrower (walking through)
+
+    BED = box("bed", [1000, 1500, 500], {"left": 20, "far": 20}, access=[{"side": "right", "mm": 500}])
+
+    def door(self, width, tol, opens="in"):
+        return [{"wall": "near", "hinge": 100, "latch": 100 + width, "opens": opens, "source": "estimated", "tol": tol}]
+
+    def test_a_door_that_may_be_too_narrow_to_walk_through(self):
+        for opens in ("in", "out", "slide"):
+            res, st = self.check(plain(doors=self.door(520, 50, opens), furniture=[self.BED]))
+            self.assertEqual(st["reach:bed"], "measure", opens)
+            self.assertEqual(self.limits(res), {("doors[0].leaf", "min"): 500}, opens)
+
+    def test_a_door_can_be_too_narrow_and_too_wide(self):
+        block = box("block", [300, 200, 500], {"left": 640, "near": 0})
+        res, st = self.check(plain(doors=self.door(520, 50), furniture=[self.BED, block]))
+        self.assertEqual((st["reach:bed"], st["swing:0|block"]), ("measure", "measure"))
+        self.assertEqual(self.limits(res), {("doors[0].leaf", "min"): 500, ("doors[0].leaf", "max"): 540})
+
+    def test_the_path_grid_does_not_round_a_narrow_door_up(self):
+        for hinge in (100, 105, 112):
+            for width, status in ((490, "conflict"), (499, "conflict"), (500, "fits"), (510, "fits")):
+                door = [{"wall": "near", "hinge": hinge, "latch": hinge + width, "opens": "out", "source": "measured", "tol": 0}]
+                self.assertEqual(run(base=plain(doors=door, furniture=[self.BED]))[1]["reach:bed"], status, (hinge, width))
+
+    # 3. Heights are uncertain too
+
+    def test_a_shelf_above_a_desk_of_uncertain_height(self):
+        desk = box("desk", [1400, 700, 750], {"left": 300, "far": 300}, tol=100)
+        shelf = box("shelf", [800, 250, 300], {"left": 600, "far": 400}, z=800)
+        res, st = self.check(plain(furniture=[desk, shelf]))
+        self.assertEqual(st["hit:desk|shelf"], "measure")
+        self.assertEqual(self.limits(res), {("furniture.desk", "max"): 50})
+
+    def test_things_on_a_desk_rise_with_it(self):
+        desk = box("desk", [1400, 700, 720], {"left": 300, "far": 300}, tol=50)
+        monitor = box("monitor", [600, 200, 500], {"left": 600, "far": 400}, z=720)
+        shelf = box("shelf", [800, 250, 300], {"left": 600, "far": 400}, z=1250)
+        for order in ([desk, monitor, shelf], [shelf, monitor, desk]):
+            res, st = self.check(plain(furniture=order))
+            self.assertEqual({k for k, v in st.items() if v != "fits"}, {"hit:monitor|shelf" if order[0] is desk else "hit:shelf|monitor"})
+            self.assertEqual(self.limits(res), {("furniture.desk", "max"): 30})
+
+    # 4. Errors that only matter together
+
+    def test_combined_errors_still_say_what_to_measure(self):
+        pair = [box("a", [1450, 500, 800], {"left": 0, "far": 300}, tol=30), box("b", [1450, 500, 800], {"right": 0, "far": 300}, tol=30)]
+        base = plain(room=self.room(wt=60), furniture=pair)
+        res, st = self.check(base)
+        self.assertEqual(st["hit:a|b"], "measure")
+        self.assertEqual(self.limits(res), {("room.width", "min"): 2960})
+        # Reaching the number settles it, whatever the products turn out to be.
+        self.check({**base, "room": self.room(width=2960)}, "fits")
+        self.check({**base, "room": self.room(width=2958)}, "measure")
+
+    def test_combined_product_errors_give_product_limits(self):
+        pair = [box("a", [1450, 500, 800], {"left": 0, "far": 300}, tol=60), box("b", [1450, 500, 800], {"right": 0, "far": 300}, tol=60)]
+        res, _ = self.check(plain(room=self.room(), furniture=pair))
+        self.assertEqual(set(self.limits(res)), {("furniture.a", "max"), ("furniture.b", "max")})
+        for v in self.limits(res).values():
+            self.assertAlmostEqual(v, 50, delta=1)
+
+    # 5. Tolerances
+
+    def test_impossible_tolerances_are_rejected(self):
+        for tol in (-1, -0.5, float("nan"), float("inf"), "5", True):
+            dim = {"mm": 2400, "source": "measured", "tol": tol}
+            bad = [{"room": {"width": 3000, "depth": 4000, "height": 2400, k: dim}} for k in ("width", "depth", "height")]
+            bad += [{"doors": self.door(800, tol)}, {"windows": [{**self.WINDOW[0], "sill": dim}]}, {"furniture": [box("a", [100, 100, 100], {"left": 0, "near": 0}, tol=tol)]}]
+            for change in bad:
+                with self.assertRaises(roomspec.SpecError, msg=(tol, change)):
+                    roomspec.Spec(plain(**change))
+        self.assertEqual(roomspec.Spec(plain(doors=self.door(800, 0))).doors[0]["leaf"].tol, 0)
+
+
 class BadInput(unittest.TestCase):
     def test_mistakes_are_rejected(self):
         bad = [{"place": {"left": 1, "right": 1}}, {"place": {"left": 1}}, {"size": [100, 100]}, {"size": [100, -5, 100]}, {"facing": "north"}, {"source": "guess"}, {"spec_url": "javascript:alert(1)"}]
