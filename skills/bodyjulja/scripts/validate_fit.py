@@ -27,7 +27,7 @@ import roomspec
 CELL = 25.0          # grid for the walking-path check, so path widths are good to about this much
 CHAIR_TUCK = 350.0   # how far a chair may slide under a desk
 BADGE = {"measured": "🟢", "manufacturer": "🔵", "estimated": "🟡", "conflict": "🔴"}
-PROBE = 75.0         # step when going through the possible room sizes; a covered switch is at least 80 wide
+PROBE = 75.0         # step between room sizes at which the walking path is checked
 KINDS = {"inside", "ceiling", "hit", "swing", "access", "reach", "window", "fixture"}
 BLOCKING = ("switch", "thermostat", "intercom", "panel")
 
@@ -243,14 +243,75 @@ def worst_cases(spec, knobs):
     high = {n: far for n, nom, far, _ in knobs if far > nom}
     both = {n: v for d in (low, high) for n, v in d.items() if not n.startswith(("doors", "windows", "room.width", "room.depth"))}
     pick = lambda d, s: {n: v for n, v in d.items() if n.startswith(s)}
-    width, depth = (sizes(spec, k, spec.room[k].mm - spec.room[k].tol, spec.room[k].mm + spec.room[k].tol) for k in ("width", "depth"))
-    for w in width:
-        for d in depth:
+    ends = {k: (spec.room[k].mm - spec.room[k].tol, spec.room[k].mm + spec.room[k].tol) for k in ("width", "depth")}
+    width, depth = (sizes(spec, k, *ends[k]) for k in ("width", "depth"))
+    for w in sorted({*width, *critical(spec, "width", *ends["width"], both)}):
+        for d in sorted({*depth, *critical(spec, "depth", *ends["depth"], both)}):
             room = {"room.width": w, "room.depth": d}
             yield {**both, **pick(high, "doors"), **pick(low, "windows"), **room}, KINDS - {"reach"}
             # The walking path is slow to compute, so sizes in between are skipped when nothing can slide past anything.
-            path = (w in (width[0], width[-1]) or slides(spec, "width")) and (d in (depth[0], depth[-1]) or slides(spec, "depth"))
+            path = w in width and d in depth and (w in ends["width"] or slides(spec, "width")) and (d in ends["depth"] or slides(spec, "depth"))
             yield {**both, **pick(low, "doors"), **pick(high, "windows"), **room}, {"window", "reach"} if path else {"window"}
+
+
+def terms(L, side, reach):
+    """Every distance along one direction that a check compares with zero.
+
+    Furniture is placed from a wall, so each of these is a straight-line function of the room size.
+    A check can only change its answer where one of them crosses zero. `reach` is how far things can
+    still move in the other direction; pairs that stay apart by more than that are left out.
+    """
+    ax = 0 if side == "width" else 1
+    S, size, grow = L.spec, (L.W, L.D)[ax], sum(it.tol for it in L.spec.items)
+    low, high = ("left", "right") if ax == 0 else ("near", "far")
+    lo, hi = (lambda b: b.rect[2 * ax]), (lambda b: b.rect[2 * ax + 1])
+    inward = lambda b, wall: lo(b) if wall == low else size - hi(b)
+    apart = lambda a, b: spread(*a.rect[2 - 2 * ax:4 - 2 * ax], *b.rect[2 - 2 * ax:4 - 2 * ax]) > reach or spread(a.z0, a.z1, b.z0, b.z1) > grow
+    out = []
+    for b in L.boxes:
+        out += [lo(b) - S.skirting, size - hi(b) - S.skirting, lo(b), size - hi(b)]
+    for i, a in enumerate(L.boxes):
+        for b in L.boxes[i + 1:]:
+            if not apart(a, b):
+                out += [lo(a) - hi(b), lo(b) - hi(a), lo(a) - hi(b) + CHAIR_TUCK, lo(b) - hi(a) + CHAIR_TUCK]
+    for b in L.boxes:
+        for a in b.item.access:
+            if a["side"] in (low, high):
+                out.append((lo(b) if a["side"] == low else size - hi(b)) - a["mm"])
+            for o in L.boxes:
+                if o is b or o.item.movable:
+                    continue
+                if a["side"] == low:
+                    out += [lo(o) - lo(b) + 1, lo(b) - hi(o) - a["mm"]]
+                elif a["side"] == high:
+                    out += [hi(b) - hi(o) + 1, lo(o) - hi(b) - a["mm"]]
+                else:
+                    out += [lo(b) - hi(o) + 1, lo(o) - hi(b) + 1]
+    for d in L.doors:
+        if d["opens"] == "in":
+            out += [v for b in L.boxes for v in ((lo(b) - d["hinge"], hi(b) - d["hinge"]) if d["wall"] not in (low, high) else (inward(b, d["wall"]),))]
+    for w in L.windows:
+        for b in L.boxes:
+            out += [inward(b, w["wall"]) - 300] if w["wall"] in (low, high) else [lo(b) - w["from"] - w["width"] + 1, w["from"] + 1 - hi(b)]
+    for f in S.fixtures:
+        for b in L.boxes:
+            out += [inward(b, f["wall"]) - 150] if f["wall"] in (low, high) else [lo(b) - f["at"] - 40, hi(b) - f["at"] + 40]
+    return out
+
+
+def critical(spec, side, a, b, over):
+    """Room sizes between a and b to check so that no narrow band is missed.
+
+    These are the sizes where two edges meet exactly, plus one size between each neighbouring two.
+    Between two such sizes no check can change, so trying one size there is enough.
+    """
+    if a == b:
+        return [a]
+    other = spec.room["depth" if side == "width" else "width"]
+    at = [terms(spec.layout({**over, f"room.{side}": v}), side, 2 * other.tol + 1) for v in (a, b)]
+    meet = {a, b} | {round(a + (b - a) * p / (p - q), 6) for p, q in zip(*at) if p != q and min(p, q) <= 0 <= max(p, q)}
+    meet = sorted(meet)
+    return meet + [(u + v) / 2 for u, v in zip(meet, meet[1:])]
 
 
 def slides(spec, side):
@@ -282,9 +343,9 @@ def evaluate(spec):
     single = []
     for k in knobs:
         side = k[0][5:] if k[0] in ("room.width", "room.depth") else None
-        values = [v for v in sizes(spec, side, k[1], k[2]) if v != k[1]] if side else [k[2]]
-        path = side and slides(spec, side)
-        single.append((k, [(v, layout({k[0]: v}, KINDS if path or v == values[-1] else KINDS - {"reach"})) for v in values]))
+        walk = [v for v in sizes(spec, side, k[1], k[2]) if slides(spec, side) or v == k[2]] if side else [k[2]]
+        values = sorted({*walk, *critical(spec, side, k[1], k[2], {})} - {k[1]}, key=lambda v: abs(v - k[1])) if side else walk
+        single.append((k, [(v, layout({k[0]: v}, KINDS if v in walk else KINDS - {"reach"})) for v in values]))
     runs = [found for _, found in joint] + [found for _, tries in single for _, found in tries]
     stated = {n: abs(nom - far) for n, nom, far, _ in knobs}
     now, source = {k[0]: k[1] for k in knobs}, {k[0]: k[3] for k in knobs}

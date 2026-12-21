@@ -39,6 +39,8 @@ Positions along the left and right walls count from the near wall. Positions alo
 }
 ```
 
+Unknown fields are errors, so a misspelled `access` cannot be skipped without anyone noticing. For your own remarks use `note`, or any name that starts with `_`.
+
 ## Lengths and where they come from
 
 Room width, depth, height and window sill can be a plain number or `{ "mm", "source", "tol" }`. A plain number counts as estimated.

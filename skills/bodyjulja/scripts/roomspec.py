@@ -34,11 +34,45 @@ def _tol(raw, where):
     return float(raw)
 
 
-def _dim(raw, where, default_source="estimated", est_tol=None):
-    d = raw if isinstance(raw, dict) else {"mm": raw}
+def _only(d, allowed, where):
+    """A misspelled field would be ignored, and the check that needs it skipped. So unknown fields are errors."""
+    if not isinstance(d, dict):
+        raise SpecError(f"{where}: expected an object with fields, got {d!r}")
+    extra = [k for k in d if k not in allowed and k not in ("note", "notes") and not str(k).startswith("_")]
+    if extra:
+        raise SpecError(f"{where}: unknown field {', '.join(repr(k) for k in extra)}. Known fields: {', '.join(allowed)}. "
+                        "For your own remarks use \"note\" or a name that starts with _")
+    return d
+
+
+def _num(d, key, where, default=None, least=None, above=None):
+    """A finite number, optionally with a lower limit. Text such as "730" is refused, not converted."""
+    if key not in d and default is None:
+        raise SpecError(f"{where}: missing \"{key}\"")
+    v = d.get(key, default)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise SpecError(f"{where}: {key} must be a number in mm, got {v!r}")
+    if least is not None and v < least:
+        raise SpecError(f"{where}: {key} must be {least:g} or more, got {v!r}")
+    if above is not None and v <= above:
+        raise SpecError(f"{where}: {key} must be more than {above:g}, got {v!r}")
+    return float(v)
+
+
+def _each(raw, key, where="room.json"):
+    v = raw.get(key, [])
+    if not isinstance(v, list) or not all(isinstance(d, dict) for d in v):
+        raise SpecError(f"{where}: {key} must be a list of objects")
+    return v
+
+
+def _dim(raw, where, default_source="estimated", est_tol=None, above=0):
+    d = _only(raw, ("mm", "source", "tol"), where) if isinstance(raw, dict) else {"mm": raw}
     mm, source = d.get("mm"), d.get("source", default_source)
-    if isinstance(mm, bool) or not isinstance(mm, (int, float)):
+    if isinstance(mm, bool) or not isinstance(mm, (int, float)) or not math.isfinite(mm):
         raise SpecError(f"{where}: expected a number in mm or {{\"mm\": ..., \"source\": ...}}, got {raw!r}")
+    if mm <= above if above is not None else mm < 0:
+        raise SpecError(f"{where}: must be {'more than ' + format(above, 'g') if above is not None else '0 or more'}, got {mm!r}")
     if source not in SOURCES:
         raise SpecError(f"{where}: source must be one of {', '.join(SOURCES)}, got {source!r}")
     tol = d.get("tol")
@@ -60,35 +94,55 @@ def _wall(d, where):
     return w
 
 
+def _source(d, where):
+    s = d.get("source", "estimated")
+    if s not in SOURCES:
+        raise SpecError(f"{where}: source must be one of {', '.join(SOURCES)}, got {s!r}")
+    return s
+
+
+CATEGORIES = ("desk", "table", "bed", "wardrobe", "shelf", "chair", "sofa", "monitor", "pc", "other")
+FIXTURES = ("switch", "thermostat", "intercom", "panel", "power", "comms")
+ITEM_FIELDS = ("id", "name", "category", "brand", "model", "size", "source", "spec_url", "tol", "place", "facing", "access", "z", "owned", "price")
+
+
 class Item:
     def __init__(self, raw, where):
         self.raw = raw
-        self.id = str(_need(raw, "id", where))
+        self.id = str(_need(_only(raw, ITEM_FIELDS, where), "id", where))
         where = f"furniture \"{self.id}\""
         self.name = raw.get("name", self.id)
         self.category = raw.get("category", "other")
+        if self.category not in CATEGORIES:
+            raise SpecError(f"{where}: category must be one of {', '.join(CATEGORIES)}, got {self.category!r}")
         size = _need(raw, "size", where)
-        if not (isinstance(size, list) and len(size) == 3 and all(isinstance(v, (int, float)) and v > 0 for v in size)):
+        if not (isinstance(size, list) and len(size) == 3 and all(not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and v > 0 for v in size)):
             raise SpecError(f"{where}: size must be [width, depth, height] in mm, as printed on the product page")
         self.size = [float(v) for v in size]
         self.facing = raw.get("facing", "near")
         if self.facing not in WALLS:
             raise SpecError(f"{where}: facing must be one of {', '.join(WALLS)} (the wall its front looks at)")
         self.place = _need(raw, "place", where)
-        if len(self.place) != 2 or len({"left", "right"} & set(self.place)) != 1 or len({"near", "far"} & set(self.place)) != 1:
+        if not isinstance(self.place, dict) or len(self.place) != 2 or len({"left", "right"} & set(self.place)) != 1 or len({"near", "far"} & set(self.place)) != 1:
             raise SpecError(f"{where}: place needs one of left/right and one of near/far, e.g. {{\"right\": 30, \"far\": 50}}")
-        self.z = float(raw.get("z", 0))
+        self.place = {k: _num(self.place, k, f"{where} place") for k in self.place}
+        self.z = _num(raw, "z", where, 0, least=0)
         self.access = raw.get("access", [])
+        if not isinstance(self.access, list):
+            raise SpecError(f"{where}: access must be a list, e.g. [{{\"side\": \"near\", \"mm\": 600}}]")
         for a in self.access:
-            if a.get("side") not in WALLS or not isinstance(a.get("mm"), (int, float)):
+            if _only(a, ("side", "mm", "why"), f"{where} access").get("side") not in WALLS:
                 raise SpecError(f"{where}: each access entry needs side ({'/'.join(WALLS)}) and mm")
-        self.owned = bool(raw.get("owned", False))
+            _num(a, "mm", f"{where} access", least=0)
+        self.owned = raw.get("owned", False)
+        if not isinstance(self.owned, bool):
+            raise SpecError(f"{where}: owned must be true or false")
+        if "price" in raw:
+            _num(raw, "price", where, least=0)
         self.url = raw.get("spec_url")
         if self.url and not str(self.url).lower().startswith(("https://", "http://")):
             raise SpecError(f"{where}: spec_url must start with https:// or http://")  # it becomes a clickable link
-        claimed = raw.get("source", "estimated")
-        if claimed not in SOURCES:
-            raise SpecError(f"{where}: source must be one of {', '.join(SOURCES)}")
+        claimed = _source(raw, where)
         # A manufacturer badge without a link is a claim nobody can check.
         self.unproven = claimed == "manufacturer" and not self.url
         self.source = "estimated" if self.unproven else claimed
@@ -102,37 +156,55 @@ class Item:
 
 class Spec:
     def __init__(self, raw):
-        self.raw = raw
+        self.raw = _only(raw, ("name", "lang", "currency", "room", "doors", "windows", "fixtures", "furniture", "rules"), "room.json")
         self.name = raw.get("name", "Bodyjulja")
         self.lang = raw.get("lang", "en")
+        if self.lang not in ("en", "ko"):
+            raise SpecError(f"room.json: lang must be en or ko, got {self.lang!r}")
         self.currency = raw.get("currency", "KRW")
-        self.path_mm = float(raw.get("rules", {}).get("path", 500))
-        room = _need(raw, "room", "room.json")
-        src = room.get("source", "estimated")
+        self.path_mm = _num(_only(raw.get("rules", {}), ("path",), "rules"), "path", "rules", 500, above=0)
+        room = _only(_need(raw, "room", "room.json"), ("width", "depth", "height", "skirting", "source"), "room")
+        src = _source(room, "room")
         self.room = {k: _dim(_need(room, k, "room"), f"room.{k}", src, ROOM_ESTIMATE_TOL[k]) for k in ("width", "depth", "height")}
-        self.skirting = float(room.get("skirting", 12))
+        for k, d in self.room.items():
+            if d.tol >= d.mm:
+                raise SpecError(f"room.{k}: tol ({d.tol:g}) must be smaller than the length itself ({d.mm:g})")
+        self.skirting = _num(room, "skirting", "room", 12, least=0)
+        length = lambda wall: self.room["width" if wall in ("near", "far") else "depth"].mm
         self.doors, self.windows, self.fixtures = [], [], []
-        for i, d in enumerate(raw.get("doors", [])):
+        for i, d in enumerate(_each(raw, "doors")):
             w = f"doors[{i}]"
+            _only(d, ("wall", "hinge", "latch", "height", "opens", "source", "tol"), w)
             opens = d.get("opens", "in")
             if opens not in ("in", "out", "slide"):
                 raise SpecError(f"{w}: opens must be in, out or slide")
-            s = d.get("source", "estimated")
-            self.doors.append({"wall": _wall(d, w), "hinge": float(_need(d, "hinge", w)), "opens": opens,
-                               "dir": 1 if _need(d, "latch", w) > d["hinge"] else -1,
-                               "leaf": _dim({"mm": abs(d["latch"] - d["hinge"]), "source": s, **({"tol": d["tol"]} if "tol" in d else {})}, w, s, 50),
-                               "height": float(d.get("height", 2050)), "source": s})
-        for i, d in enumerate(raw.get("windows", [])):
+            s, wall = _source(d, w), _wall(d, w)
+            hinge, latch = _num(d, "hinge", w, least=0), _num(d, "latch", w, least=0)
+            if hinge == latch or max(hinge, latch) > length(wall):
+                raise SpecError(f"{w}: hinge and latch are the two edges of the door along the {wall} wall, between 0 and {length(wall):g}; got {hinge:g} and {latch:g}")
+            self.doors.append({"wall": wall, "hinge": hinge, "opens": opens, "dir": 1 if latch > hinge else -1,
+                               "leaf": _dim({"mm": abs(latch - hinge), "source": s, **({"tol": d["tol"]} if "tol" in d else {})}, w, s, 50),
+                               "height": _num(d, "height", w, 2050, above=0), "source": s})
+        for i, d in enumerate(_each(raw, "windows")):
             w = f"windows[{i}]"
-            s = d.get("source", "estimated")
-            self.windows.append({"wall": _wall(d, w), "from": float(_need(d, "from", w)), "width": float(_need(d, "width", w)),
-                                 "sill": _dim(_need(d, "sill", w), f"{w}.sill", s), "height": float(_need(d, "height", w)), "source": s})
-        for i, d in enumerate(raw.get("fixtures", [])):
+            _only(d, ("wall", "from", "width", "sill", "height", "source"), w)
+            s, wall = _source(d, w), _wall(d, w)
+            start, width = _num(d, "from", w, least=0), _num(d, "width", w, above=0)
+            if start + width > length(wall):
+                raise SpecError(f"{w}: from + width ({start + width:g}) is longer than the {wall} wall ({length(wall):g})")
+            self.windows.append({"wall": wall, "from": start, "width": width, "sill": _dim(_need(d, "sill", w), f"{w}.sill", s, above=None),
+                                 "height": _num(d, "height", w, above=0), "source": s})
+        for i, d in enumerate(_each(raw, "fixtures")):
             w = f"fixtures[{i}]"
-            self.fixtures.append({"wall": _wall(d, w), "at": float(_need(d, "at", w)), "z": float(_need(d, "z", w)),
-                                  "kind": d.get("kind", "power"), "label": d.get("label", d.get("kind", "power")),
-                                  "source": d.get("source", "estimated")})
-        self.items = [Item(d, f"furniture[{i}]") for i, d in enumerate(raw.get("furniture", []))]
+            _only(d, ("wall", "at", "z", "kind", "label", "source"), w)
+            wall, kind = _wall(d, w), d.get("kind", "power")
+            if kind not in FIXTURES:
+                raise SpecError(f"{w}: kind must be one of {', '.join(FIXTURES)}, got {kind!r}")
+            at = _num(d, "at", w, least=0)
+            if at > length(wall):
+                raise SpecError(f"{w}: at ({at:g}) is beyond the end of the {wall} wall ({length(wall):g})")
+            self.fixtures.append({"wall": wall, "at": at, "z": _num(d, "z", w, least=0), "kind": kind, "label": d.get("label", kind), "source": _source(d, w)})
+        self.items = [Item(d, f"furniture[{i}]") for i, d in enumerate(_each(raw, "furniture"))]
         ids = [it.id for it in self.items]
         dup = {i for i in ids if ids.count(i) > 1}
         if dup:

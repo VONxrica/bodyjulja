@@ -258,6 +258,33 @@ class Uncertainty(unittest.TestCase):
         self.assertEqual(st["reach:bed"], "measure")
         self.assertIn(("room.width", "max"), self.limits(res))
 
+    # 1c. Thin things meet only in a narrow band of room sizes (fixed in v0.1.2)
+
+    def test_two_thin_poles_placed_from_opposite_walls(self):
+        # They overlap only while the room is 3,008 to 3,048 mm wide.
+        poles = [box("a", [20, 20, 1800], {"left": 1508, "far": 500}), box("b", [20, 20, 1800], {"right": 1500, "far": 500})]
+        res, st = self.check(plain(room=self.room(wt=200), furniture=poles))
+        self.assertEqual(st["hit:a|b"], "measure")
+        self.assertAlmostEqual(self.limits(res)["room.width", "max"], 3008, delta=1)
+
+    def test_a_thin_lamp_in_front_of_a_slim_cabinet(self):
+        cabinet = box("cabinet", [20, 600, 2000], {"left": 1510, "far": 0}, access=[{"side": "near", "mm": 600}])
+        lamp = box("lamp", [30, 30, 1500], {"right": 1500, "far": 900})
+        res, st = self.check(plain(room=self.room(wt=200), furniture=[cabinet, lamp]))
+        self.assertEqual(st["access:cabinet|0"], "measure")
+
+    def test_thin_things_along_the_depth_of_the_room(self):
+        poles = [box("a", [20, 20, 1800], {"left": 500, "near": 2008}), box("b", [20, 20, 1800], {"left": 500, "far": 2000})]
+        res, st = self.check(plain(room=self.room(dt=200), furniture=poles))
+        self.assertEqual(st["hit:a|b"], "measure")
+        self.assertAlmostEqual(self.limits(res)["room.depth", "max"], 4008, delta=1)
+
+    def test_a_thin_pole_that_crosses_the_door_swing(self):
+        # Placed from the right wall and 10 mm wide. The door reaches it only while the room is 3,010 to 3,060 mm wide.
+        pole = box("pole", [10, 10, 1800], {"right": 2910, "near": 799})
+        res, st = self.check(plain(room=self.room(wt=200), furniture=[pole]))
+        self.assertEqual(st["swing:0|pole"], "measure")
+
     def test_a_window_higher_than_estimated_reaches_the_shelf_above(self):
         window = [{**self.WINDOW[0], "sill": {"mm": 900, "source": "estimated", "tol": 60}}]
         shelf = box("shelf", [800, 250, 200], {"left": 1000, "far": 0}, z=2130)
@@ -357,6 +384,40 @@ class BadInput(unittest.TestCase):
                 roomspec.Spec(plain(furniture=[{**box("b", [100, 100, 100], {"left": 0, "near": 0}), **change}]))
         with self.assertRaises(roomspec.SpecError):
             roomspec.Spec(plain(furniture=[box("b", [1, 1, 1], {"left": 0, "near": 0})] * 2))
+
+
+    def test_misspelled_and_unknown_fields_are_rejected(self):
+        # A misspelled "access" used to be ignored, so the check was skipped and the verdict said fits.
+        item = box("b", [100, 100, 100], {"left": 0, "near": 0})
+        door = plain()["doors"][0]
+        window = {"wall": "far", "from": 500, "width": 900, "sill": 900, "height": 1000}
+        switch = {"wall": "left", "at": 500, "z": 1200, "kind": "switch"}
+        bad = [{"furniture": [{**item, "acess": [{"side": "near", "mm": 600}]}]}, {"furniture": [{**item, "category": "bedd"}]},
+               {"furniture": [{**item, "access": [{"side": "near", "mm": 600, "reason": "x"}]}]}, {"furnitures": []},
+               {"doors": [{**door, "open": "in"}]}, {"windows": [{**window, "sil": 900}]}, {"fixtures": [{**switch, "kind": "swich"}]},
+               {"room": {"width": 3000, "depth": 4000, "height": 2400, "skirtting": 10}}, {"rules": {"paths": 600}}, {"lang": "kr"}]
+        for change in bad:
+            with self.assertRaises(roomspec.SpecError, msg=change):
+                roomspec.Spec(plain(**change))
+        roomspec.Spec(plain(note="free text", furniture=[{**item, "note": "bought in 2020", "_colour": "oak"}]))  # notes are welcome
+
+    def test_impossible_numbers_are_rejected(self):
+        item = box("b", [100, 100, 100], {"left": 0, "near": 0})
+        door = plain()["doors"][0]
+        window = {"wall": "far", "from": 500, "width": 900, "sill": 900, "height": 1000}
+        switch = {"wall": "left", "at": 500, "z": 1200, "kind": "switch"}
+        room = {"width": 3000, "depth": 4000, "height": 2400}
+        bad = [{"room": {**room, "width": 0}}, {"room": {**room, "depth": float("nan")}}, {"room": {**room, "height": "2400"}}, {"room": {**room, "skirting": -5}},
+               {"room": {**room, "width": {"mm": 3000, "source": "estimated", "tol": 3000}}},
+               {"doors": [{**door, "hinge": "100"}]}, {"doors": [{**door, "latch": 100}]}, {"doors": [{**door, "hinge": 2500, "latch": 3300}]}, {"doors": [{**door, "height": 0}]},
+               {"windows": [{**window, "from": 2500}]}, {"windows": [{**window, "width": -900}]}, {"windows": [{**window, "from": -10}]}, {"windows": [{**window, "height": 0}]},
+               {"fixtures": [{**switch, "at": 9000}]}, {"fixtures": [{**switch, "z": float("inf")}]},
+               {"furniture": [{**item, "access": [{"side": "near", "mm": -600}]}]}, {"furniture": [{**item, "z": -1}]}, {"furniture": [{**item, "z": "730"}]},
+               {"furniture": [{**item, "place": {"left": "0", "near": 0}}]}, {"furniture": [{**item, "size": [100, float("nan"), 100]}]}, {"furniture": [{**item, "price": "cheap"}]},
+               {"rules": {"path": 0}}, {"furniture": {"id": "b"}}, {"doors": "none"}]
+        for change in bad:
+            with self.assertRaises(roomspec.SpecError, msg=change):
+                roomspec.Spec(plain(**change))
 
 
 class Calibration(unittest.TestCase):

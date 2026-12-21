@@ -36,7 +36,7 @@ Jiwoo is 172 cm tall and has two photos of the room they're moving into. This is
 
 Jiwoo measures that one length, gets 3,240 mm, and can order.
 
-Every check runs twice: with the sizes as estimated, and with every estimate off by as much as it plausibly could be.
+Every check runs with the sizes as estimated, and again across the whole range each estimate could plausibly be off by.
 
 | Verdict | Meaning |
 |---|---|

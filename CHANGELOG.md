@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.2
+
+Two more ways to get a wrong **fits**. If you checked a room with an earlier version, run it again before you order.
+
+- **Thin items are no longer missed.** Room sizes were tried in steps of up to 75 mm, so two things that only meet in a narrower band of sizes could slip through: a floor lamp in front of a slim cabinet, a pole in the door swing. The checks now run at every size where two edges meet exactly, and once between each two of those.
+- **Misspelled fields in `room.json` are errors.** `"acess"` used to be ignored, the check was skipped, and the verdict said fits. Unknown fields, unknown categories and fixture kinds, doors and windows outside their wall, negative or non-numeric values are all rejected with a message that says what to fix. Use `note`, or a name that starts with `_`, for your own remarks.
+
 ## v0.1.1
 
 Fixes verdicts that said **fits** when a plausible measuring error could break the layout. If you checked a room with v0.1.0, run it again before you order.

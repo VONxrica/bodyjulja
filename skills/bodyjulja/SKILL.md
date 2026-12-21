@@ -11,7 +11,7 @@ People use this to decide what to order, so a confident wrong answer is the wors
 
 ## How it works
 
-Everything lives in one file, `room.json`. You write facts and positions into it; the scripts do all geometry. Do not work out clearances by hand, and do not write your own collision checks: the scripts also re-run each check with the room at its smallest plausible size.
+Everything lives in one file, `room.json`. You write facts and positions into it; the scripts do all geometry. Do not work out clearances by hand, and do not write your own collision checks: the scripts also re-run each check across every plausible room size.
 
 | | Stage | You do | Result |
 |---|---|---|---|
