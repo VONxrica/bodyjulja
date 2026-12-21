@@ -23,10 +23,10 @@ import roomspec
 import validate_fit as fit
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "viewer.html"
-W = {"en": {"items": "Furniture", "now": "Now", "breaks": "Too small for", "breaks_max": "Too large for", "view3d": "3D", "viewTop": "From above", "viewDoor": "From the door", "door": "Door", "zones": "Space needed to use it",
+W = {"en": {"items": "Furniture", "now": "Now", "breaks": "Too small for", "breaks_max": "Too large for", "breaks_off": "Too far off for", "view3d": "3D", "viewTop": "From above", "viewDoor": "From the door", "door": "Door", "zones": "Space needed to use it",
             "s_measure": "measure first", "s_conflict": "does not fit", "measured": "Measured", "manufacturer": "Manufacturer spec", "estimated": "Estimated size",
             "hint": "3D room. Drag to turn, scroll to zoom, arrow keys also work.", "nogl": "This browser cannot show 3D (WebGL is off)."},
-     "ko": {"items": "가구", "now": "현재", "breaks": "모자라면 걸리는 곳", "breaks_max": "넘으면 걸리는 곳", "view3d": "3D", "viewTop": "위에서", "viewDoor": "문에서", "door": "문 열기", "zones": "사용할 때 필요한 공간",
+     "ko": {"items": "가구", "now": "현재", "breaks": "모자라면 걸리는 곳", "breaks_max": "넘으면 걸리는 곳", "breaks_off": "벗어나면 걸리는 곳", "view3d": "3D", "viewTop": "위에서", "viewDoor": "문에서", "door": "문 열기", "zones": "사용할 때 필요한 공간",
             "s_measure": "먼저 재보기", "s_conflict": "안 맞음", "measured": "실측", "manufacturer": "제조사 규격", "estimated": "추정 크기",
             "hint": "3D 방. 끌어서 돌리고, 스크롤로 확대해요. 화살표 키도 됩니다.", "nogl": "이 브라우저에서는 3D를 볼 수 없어요 (WebGL 꺼짐)."}}
 THICK = 90.0

@@ -16,6 +16,9 @@ DEFAULT_TOL = {"measured": 10, "manufacturer": 5, "estimated": 100}
 ROOM_ESTIMATE_TOL = {"width": 200, "depth": 200, "height": 100}
 
 
+FORMAT = 1  # room.json format. Files without "version" are read as version 1.
+
+
 class SpecError(Exception):
     """room.json is wrong in a way the user or agent has to fix."""
 
@@ -79,6 +82,13 @@ def _dim(raw, where, default_source="estimated", est_tol=None, above=0):
     if tol is None:
         tol = est_tol if source == "estimated" and est_tol is not None else DEFAULT_TOL[source]
     return Dim(mm, source, _tol(tol, where))
+
+
+def _pos(raw, where, source):
+    """A position along a wall. A plain number is taken as exact; {"mm", "source", "tol"} says how far off it may be."""
+    if isinstance(raw, dict):
+        return _dim(raw, where, source, 50, above=None)
+    return Dim(_num({"position": raw}, "position", where, least=0), source, 0.0)
 
 
 def _need(d, key, where):
@@ -156,7 +166,9 @@ class Item:
 
 class Spec:
     def __init__(self, raw):
-        self.raw = _only(raw, ("name", "lang", "currency", "room", "doors", "windows", "fixtures", "furniture", "rules"), "room.json")
+        self.raw = _only(raw, ("version", "name", "lang", "currency", "room", "doors", "windows", "fixtures", "furniture", "rules"), "room.json")
+        if raw.get("version", FORMAT) != FORMAT:
+            raise SpecError(f"room.json: this is format version {raw['version']!r}, but these scripts read version {FORMAT}. Update the skill.")
         self.name = raw.get("name", "Bodyjulja")
         self.lang = raw.get("lang", "en")
         if self.lang not in ("en", "ko"):
@@ -179,20 +191,22 @@ class Spec:
             if opens not in ("in", "out", "slide"):
                 raise SpecError(f"{w}: opens must be in, out or slide")
             s, wall = _source(d, w), _wall(d, w)
-            hinge, latch = _num(d, "hinge", w, least=0), _num(d, "latch", w, least=0)
+            pos = _pos(_need(d, "hinge", w), f"{w}.hinge", s)
+            hinge, latch = pos.mm, _num(d, "latch", w, least=0)
             if hinge == latch or max(hinge, latch) > length(wall):
                 raise SpecError(f"{w}: hinge and latch are the two edges of the door along the {wall} wall, between 0 and {length(wall):g}; got {hinge:g} and {latch:g}")
-            self.doors.append({"wall": wall, "hinge": hinge, "opens": opens, "dir": 1 if latch > hinge else -1,
+            self.doors.append({"wall": wall, "hinge": hinge, "pos": pos, "opens": opens, "dir": 1 if latch > hinge else -1,
                                "leaf": _dim({"mm": abs(latch - hinge), "source": s, **({"tol": d["tol"]} if "tol" in d else {})}, w, s, 50),
                                "height": _num(d, "height", w, 2050, above=0), "source": s})
         for i, d in enumerate(_each(raw, "windows")):
             w = f"windows[{i}]"
             _only(d, ("wall", "from", "width", "sill", "height", "source"), w)
             s, wall = _source(d, w), _wall(d, w)
-            start, width = _num(d, "from", w, least=0), _num(d, "width", w, above=0)
+            pos = _pos(_need(d, "from", w), f"{w}.from", s)
+            start, width = pos.mm, _num(d, "width", w, above=0)
             if start + width > length(wall):
                 raise SpecError(f"{w}: from + width ({start + width:g}) is longer than the {wall} wall ({length(wall):g})")
-            self.windows.append({"wall": wall, "from": start, "width": width, "sill": _dim(_need(d, "sill", w), f"{w}.sill", s, above=None),
+            self.windows.append({"wall": wall, "from": start, "pos": pos, "width": width, "sill": _dim(_need(d, "sill", w), f"{w}.sill", s, above=None),
                                  "height": _num(d, "height", w, above=0), "source": s})
         for i, d in enumerate(_each(raw, "fixtures")):
             w = f"fixtures[{i}]"
@@ -200,16 +214,20 @@ class Spec:
             wall, kind = _wall(d, w), d.get("kind", "power")
             if kind not in FIXTURES:
                 raise SpecError(f"{w}: kind must be one of {', '.join(FIXTURES)}, got {kind!r}")
-            at = _num(d, "at", w, least=0)
+            pos = _pos(_need(d, "at", w), f"{w}.at", _source(d, w))
+            at = pos.mm
             if at > length(wall):
                 raise SpecError(f"{w}: at ({at:g}) is beyond the end of the {wall} wall ({length(wall):g})")
-            self.fixtures.append({"wall": wall, "at": at, "z": _num(d, "z", w, least=0), "kind": kind, "label": d.get("label", kind), "source": _source(d, w)})
+            self.fixtures.append({"wall": wall, "at": at, "pos": pos, "z": _num(d, "z", w, least=0), "kind": kind, "label": d.get("label", kind), "source": _source(d, w)})
         self.items = [Item(d, f"furniture[{i}]") for i, d in enumerate(_each(raw, "furniture"))]
         ids = [it.id for it in self.items]
         dup = {i for i in ids if ids.count(i) > 1}
         if dup:
             raise SpecError(f"furniture ids must be unique, repeated: {', '.join(sorted(dup))}")
         self.supports = self._supports()
+        self.above = {}  # id: everything it stands on, directly or through something else
+        for it, under in self.supports:
+            self.above[it.id] = {s.id for s in under} | {x for s in under for x in self.above.get(s.id, ())}
 
     def _supports(self):
         """[(item, the items it stands on)], lowest first. Something at desk height beside the desk hangs on the wall."""
@@ -227,7 +245,8 @@ class Spec:
 
         Lengths that can hurt in both directions are listed twice. A larger room moves furniture placed
         from one wall toward openings measured from the other; a wider door sweeps more floor, a narrower
-        one leaves less room to walk through; a window may start lower or reach higher.
+        one leaves less room to walk through; a window may start lower or reach higher; a door, window or
+        switch may sit further along its wall either way.
         """
         out = [(f"room.{k}", d.mm, d.mm - d.tol, d.source) for k, d in self.room.items()]
         out += [(f"room.{k}", self.room[k].mm, self.room[k].mm + self.room[k].tol, self.room[k].source) for k in ("width", "depth")]
@@ -237,7 +256,22 @@ class Spec:
             out += [(f"doors[{i}].leaf", leaf.mm, max(leaf.mm - leaf.tol, 0.0), d["source"])]
         for i, w in enumerate(self.windows):
             out += [(f"windows[{i}].sill", w["sill"].mm, w["sill"].mm + s * w["sill"].tol, w["sill"].source) for s in (-1, 1)]
+        for group, field in (("doors", "hinge"), ("windows", "from"), ("fixtures", "at")):
+            for i, d in enumerate(getattr(self, group)):
+                out += [(f"{group}[{i}].{field}", d["pos"].mm, d["pos"].mm + s * d["pos"].tol, d["pos"].source) for s in (-1, 1)]
         return out + [(f"furniture.{it.id}", 0.0, it.tol, it.source) for it in self.items]
+
+    def together(self):
+        """Stand-ins that put both directions of one length into a single layout, as (name, nominal, worst, source, real name, sense).
+
+        `slack` lets a position be anywhere within that distance at once: the window is drawn wider, the door
+        sweeps a wider strip, and only the part of the doorway that is open wherever the door sits counts.
+        `sill_hi` raises the top of a window while `sill` lowers its bottom.
+        """
+        out = [(f"windows[{i}].sill_hi", w["sill"].mm, w["sill"].mm + w["sill"].tol, w["sill"].source, f"windows[{i}].sill", "max") for i, w in enumerate(self.windows)]
+        for group, field in (("doors", "hinge"), ("windows", "from"), ("fixtures", "at")):
+            out += [(f"{group}[{i}].slack", 0.0, d["pos"].tol, d["pos"].source, f"{group}[{i}].{field}", "within") for i, d in enumerate(getattr(self, group))]
+        return [k for k in out if k[1] != k[2]]
 
     def layout(self, over=None):
         """Resolve the room to plain numbers. `over` maps knob names to replacement values."""
@@ -255,7 +289,9 @@ class Box:
         self.x0 = p["left"] if "left" in p else W - p["right"] - dx
         self.y0 = p["near"] if "near" in p else D - p["far"] - dy
         self.x1, self.y1 = self.x0 + dx, self.y0 + dy
-        self.z0 = item.z + lift
+        gx, gy = (0, grow) if "left" in p else (grow, 0), (0, grow) if "near" in p else (grow, 0)
+        self.core = self.x0 + gx[0], self.x1 - gx[1], self.y0 + gy[0], self.y1 - gy[1]  # its footprint at the size entered
+        self.zlo, self.z0 = item.z, item.z + lift  # zlo: where its underside is if nothing below it turns out taller
         self.z1 = self.z0 + h
 
     @property
@@ -273,11 +309,19 @@ class Layout:
         for it, under in spec.supports:
             lift[it.id] = max(grow[s.id] + lift.get(s.id, 0.0) for s in under)
         self.boxes = [Box(it, self.W, self.D, grow[it.id], lift.get(it.id, 0.0)) for it in spec.items]
-        self.doors = [dict(d, leaf=get(f"doors[{i}].leaf", d["leaf"])) for i, d in enumerate(spec.doors)]
+        self.doors = [dict(d, leaf=get(f"doors[{i}].leaf", d["leaf"]), hinge=over.get(f"doors[{i}].hinge", d["hinge"]), slack=over.get(f"doors[{i}].slack", 0.0))
+                      for i, d in enumerate(spec.doors)]
         for d in self.doors:
             a, b = d["hinge"], d["hinge"] + d["dir"] * d["leaf"]
-            d["lo"], d["hi"] = min(a, b), max(a, b)
-        self.windows = [dict(w, sill=get(f"windows[{i}].sill", w["sill"])) for i, w in enumerate(spec.windows)]
+            d["lo"], d["hi"] = min(a, b) + d["slack"], max(a, b) - d["slack"]  # the part that is open wherever the door sits
+            if d["lo"] > d["hi"]:
+                d["lo"] = d["hi"] = (a + b) / 2
+        self.windows = []
+        for i, w in enumerate(spec.windows):
+            sill, slack = get(f"windows[{i}].sill", w["sill"]), over.get(f"windows[{i}].slack", 0.0)
+            self.windows.append(dict(w, sill=sill, top=over.get(f"windows[{i}].sill_hi", sill) + w["height"], width=w["width"] + 2 * slack,
+                                     **{"from": over.get(f"windows[{i}].from", w["from"]) - slack}))
+        self.fixtures = [dict(f, at=over.get(f"fixtures[{i}].at", f["at"]), half=40.0 + over.get(f"fixtures[{i}].slack", 0.0)) for i, f in enumerate(spec.fixtures)]
 
     def wall_frame(self, wall):
         """(origin, along, inward): how to turn a position along a wall into x, y."""

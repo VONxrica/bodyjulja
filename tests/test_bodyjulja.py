@@ -376,6 +376,153 @@ class Uncertainty(unittest.TestCase):
         self.assertEqual(roomspec.Spec(plain(doors=self.door(800, 0))).doors[0]["leaf"].tol, 0)
 
 
+class Positions(unittest.TestCase):
+    """Added in v0.2.0: a door, window or switch may sit a little further along its wall than the photo suggested."""
+
+    check, limits = Uncertainty.check, Uncertainty.limits
+    off = staticmethod(lambda mm, tol: {"mm": mm, "source": "estimated", "tol": tol})
+
+    def test_a_window_that_may_start_sooner(self):
+        shelf = box("shelf", [400, 300, 1800], {"left": 560, "far": 20})  # ends 40 mm before the window
+        window = lambda start: [{"wall": "far", "from": start, "width": 800, "sill": 900, "height": 1200, "source": "measured"}]
+        self.check(plain(windows=window(1000), furniture=[shelf]), "fits")
+        self.check(plain(windows=window(self.off(1000, 30)), furniture=[shelf]), "fits")
+        res, st = self.check(plain(windows=window(self.off(1000, 100)), furniture=[shelf]))
+        self.assertEqual(st["window:0|shelf"], "measure")
+        self.assertAlmostEqual(self.limits(res)["windows[0].from", "within"], 40, delta=2)
+        self.assertIn("within", fit.report_md(roomspec.Spec(plain(windows=window(self.off(1000, 100)), furniture=[shelf])), res))
+
+    def test_a_door_that_may_sit_closer_to_the_cabinet(self):
+        cabinet = box("cabinet", [400, 400, 1200], {"left": 960, "near": 100})  # its corner is 66 mm outside the arc of the door
+        door = lambda hinge: [{"wall": "near", "hinge": hinge, "latch": 900, "opens": "in", "source": "measured", "tol": 0}]
+        self.check(plain(doors=door(100), furniture=[cabinet]), "fits")
+        res, st = self.check(plain(doors=[{**door(100)[0], "hinge": self.off(100, 150)}], furniture=[cabinet]))
+        self.assertEqual(st["swing:0|cabinet"], "measure")
+        self.assertAlmostEqual(self.limits(res)["doors[0].hinge", "within"], 65, delta=2)
+
+    def test_a_switch_that_may_be_behind_the_wardrobe(self):
+        wardrobe = box("wardrobe", [1000, 600, 2000], {"left": 0, "near": 1000}, facing="right")
+        switch = lambda at: [{"wall": "left", "at": at, "z": 1200, "kind": "switch"}]
+        self.check(plain(fixtures=switch(900), furniture=[wardrobe]), "fits")
+        res, st = self.check(plain(fixtures=switch(self.off(900, 120)), furniture=[wardrobe]))
+        self.assertEqual(st["fixture:0|wardrobe"], "measure")
+        self.assertAlmostEqual(self.limits(res)["fixtures[0].at", "within"], 60, delta=2)
+
+    def test_the_position_and_the_room_size_can_add_up(self):
+        # Neither error alone reaches the window: the room has to be 30 mm smaller and the window 30 mm further right.
+        shelf = box("shelf", [400, 300, 1800], {"right": 760, "far": 20})  # starts 40 mm after the window
+        window = [{"wall": "far", "from": self.off(1000, 30), "width": 800, "sill": 900, "height": 1200, "source": "measured"}]
+        room = Uncertainty.room(self, wt=30)
+        self.check(plain(room=room, windows=[{**window[0], "from": 1000}], furniture=[shelf]), "fits")
+        res, st = self.check(plain(room=room, windows=window, furniture=[shelf]))
+        self.assertEqual(st["window:0|shelf"], "measure")
+
+    def test_an_uncertain_door_in_an_open_room_is_no_problem(self):
+        # Even when the door may be anywhere within 300 mm, nothing stands near it.
+        bed = box("bed", [1000, 2000, 450], {"right": 0, "far": 0}, access=[{"side": "left", "mm": 500}])
+        door = [{"wall": "near", "hinge": self.off(400, 300), "latch": 1200, "opens": "in", "source": "measured", "tol": 0}]
+        self.check(plain(doors=door, furniture=[bed]), "fits")
+
+    def test_an_uncertain_door_next_to_a_cabinet_may_be_blocked(self):
+        bed = box("bed", [1000, 2000, 450], {"right": 0, "far": 0}, access=[{"side": "left", "mm": 500}])
+        wall = box("wall", [1800, 300, 1800], {"right": 0, "near": 0})  # leaves the doorway free only if the door is where it seems
+        door = lambda hinge: [{"wall": "near", "hinge": hinge, "latch": 1150, "opens": "out", "source": "measured", "tol": 0}]
+        self.check(plain(doors=door(450), furniture=[bed, wall]), "fits")
+        _, st = self.check(plain(doors=[{**door(450)[0], "hinge": self.off(450, 300)}], furniture=[bed, wall]))
+        self.assertEqual(st["reach:bed"], "measure")
+
+    def test_sliding_a_door_gives_the_same_answer_as_trying_each_place(self):
+        import random
+        r, n = random.Random(11), 0
+        for _ in range(25):
+            things = [box(f"f{i}", [r.randint(200, 1400), r.randint(200, 800), 1200], {r.choice(["left", "right"]): r.randint(0, 1400), "near": r.randint(0, 900)},
+                          access=[{"side": r.choice(roomspec.WALLS), "mm": r.randint(300, 700)}]) for i in range(r.randint(1, 4))]
+            doors = [{"wall": "near", "hinge": 1000, "latch": 1000 + r.choice([-1, 1]) * r.randint(450, 900), "opens": "out"}] + [{"wall": "far", "hinge": 300, "latch": 1100, "opens": "out"}] * r.choice([0, 0, 1])
+            spec = roomspec.Spec(plain(doors=doors, furniture=things))
+            at = [1000 + r.randint(-16, 16) * 25 for _ in range(6)]
+            each = [fit.reachable(spec.layout({"doors[0].hinge": v})) for v in at]
+            self.assertEqual(fit.reachable_wherever(spec, {}, 0, at), {i: all(e[i] for e in each) for i in each[0]})
+            n += sum(len(set(e[i] for e in each)) > 1 for i in each[0])
+        self.assertGreater(n, 3)  # the door's place did matter in some of them
+
+    def test_positions_without_a_tolerance_are_pointed_out(self):
+        spec = roomspec.Spec(plain(doors=[{"wall": "near", "hinge": 100, "latch": 900}], furniture=[box("a", [300, 300, 300], {"right": 0, "far": 0})]))
+        self.assertIn(fit.T["en"]["n_exact"], fit.notes(spec, fit.evaluate(spec)))
+        spec = roomspec.Spec(plain(furniture=[box("a", [300, 300, 300], {"right": 0, "far": 0})]))
+        self.assertNotIn(fit.T["en"]["n_exact"], fit.notes(spec, fit.evaluate(spec)))
+
+
+class Engine(unittest.TestCase):
+    """Added in v0.2.0: the verdict no longer depends on which room sizes happen to be tried."""
+
+    def test_the_quick_path_check_agrees_with_the_measured_one(self):
+        import random
+        r, n = random.Random(7), 0
+        for _ in range(14):
+            things = [box(f"f{i}", [r.randint(200, 1400), r.randint(200, 800), r.randint(300, 2000)],
+                          {r.choice(["left", "right"]): r.randint(0, 1400), r.choice(["near", "far"]): r.randint(0, 1800)},
+                          access=[{"side": r.choice(roomspec.WALLS), "mm": r.randint(300, 700)}]) for i in range(r.randint(1, 4))]
+            spec = roomspec.Spec(plain(furniture=things, rules={"path": r.choice([450, 500, 600])}))
+            for _ in range(2):
+                L = spec.layout({"room.width": r.uniform(2800, 3200), "room.depth": r.uniform(3800, 4200), "doors[0].leaf": r.uniform(420, 900)})
+                slow = {c.id: c.ok for c in fit.checks(L, {"reach"})}
+                self.assertEqual(slow, {c.id: c.ok for c in fit.checks(L, {"reach"}, True)})
+                n += len(slow)
+        self.assertGreater(n, 60)
+
+    def test_a_verdict_of_fits_survives_every_room_size(self):
+        """Thin things aimed at each other from opposite walls: the band where they meet is far narrower than any sampling step."""
+        import random
+        r, fits = random.Random(3), 0
+        for _ in range(60):
+            W, tol = r.randint(2600, 3400), r.choice([40, 90])
+            a = box("a", [r.randint(8, 20), r.randint(8, 20), 1500], {"left": r.randint(300, 1200), "near": r.randint(600, 1500)})
+            gap = r.randint(-tol - 40, tol + 40)  # how far apart they are along the width, as estimated
+            b = box("b", [r.randint(8, 20), r.randint(8, 20), 1500], {"right": W - a["place"]["left"] - a["size"][0] - gap - 14, "near": a["place"]["near"] + r.randint(-6, 6)})
+            d = plain(room={"width": {"mm": W, "source": "estimated", "tol": tol}, "depth": 4000, "height": 2400, "source": "measured", "skirting": 0}, furniture=[a, b])
+            spec = roomspec.Spec(d)
+            if fit.evaluate(spec)["verdict"] != "fits":
+                continue
+            fits += 1
+            for k in range(2 * tol + 1):
+                self.assertTrue(all(c.ok for c in fit.checks(spec.layout({"room.width": W - tol + k}), fit.CHEAP)), (d, W - tol + k))
+        self.assertGreater(fits, 5)
+
+    def test_ten_pieces_of_furniture_do_not_take_long(self):
+        things = [box("bed", [1100, 2000, 450], {"left": 20, "far": 20}, access=[{"side": "right", "mm": 500}]),
+                  box("wardrobe", [1200, 600, 2000], {"right": 20, "near": 1000}, facing="left", access=[{"side": "left", "mm": 600}]),
+                  box("desk", [1400, 650, 730], {"right": 20, "far": 20}, category="desk", access=[{"side": "near", "mm": 650}]),
+                  box("chair", [600, 600, 900], {"right": 400, "far": 700}, category="chair"),
+                  box("screen-1", [540, 200, 400], {"right": 100, "far": 60}, z=730), box("screen-2", [540, 200, 400], {"right": 700, "far": 60}, z=730),
+                  box("pc", [220, 450, 480], {"right": 1450, "far": 40}), box("shelf", [800, 300, 1800], {"left": 20, "near": 1000}, facing="right", access=[{"side": "right", "mm": 500}]),
+                  box("drawers", [500, 450, 700], {"left": 1140, "far": 20}, access=[{"side": "near", "mm": 500}]), box("lamp", [300, 300, 1500], {"left": 20, "near": 20})]
+        for x in things:
+            x.update(source="estimated", tol=30)
+        est = lambda mm, tol: {"mm": mm, "source": "estimated", "tol": tol}
+        spec = roomspec.Spec({"room": {"width": est(3800, 200), "depth": est(4200, 200), "height": est(2350, 100)},
+                              "doors": [{"wall": "near", "hinge": 1500, "latch": 2300, "tol": 50}], "furniture": things})
+        calls, real = [0], fit._search
+        fit._search = lambda *a: calls.__setitem__(0, calls[0] + 1) or real(*a)
+        try:
+            fit._paths.clear()
+            fit.evaluate(spec)
+        finally:
+            fit._search = real
+        self.assertLess(calls[0], 12)  # v0.1.2 measured the walking path 81 times for this room
+
+    def test_the_format_version_is_checked(self):
+        roomspec.Spec(plain(version=1))
+        with self.assertRaises(roomspec.SpecError):
+            roomspec.Spec(plain(version=2))
+
+    def test_a_tall_cabinet_that_cannot_be_stood_up(self):
+        tall = box("tall", [1000, 600, 2350], {"left": 0, "far": 0})
+        spec = roomspec.Spec(plain(furniture=[tall]))
+        self.assertTrue(any("2,426" in n for n in fit.notes(spec, fit.evaluate(spec))))
+        spec = roomspec.Spec(plain(furniture=[box("low", [1000, 600, 2000], {"left": 0, "far": 0})]))
+        self.assertFalse(any("upright" in n for n in fit.notes(spec, fit.evaluate(spec))))
+
+
 class BadInput(unittest.TestCase):
     def test_mistakes_are_rejected(self):
         bad = [{"place": {"left": 1, "right": 1}}, {"place": {"left": 1}}, {"size": [100, 100]}, {"size": [100, -5, 100]}, {"facing": "north"}, {"source": "guess"}, {"spec_url": "javascript:alert(1)"}]

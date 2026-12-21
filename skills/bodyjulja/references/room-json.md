@@ -12,6 +12,7 @@ Positions along the left and right walls count from the near wall. Positions alo
 
 ```json
 {
+  "version": 1,
   "name": "Small bedroom",
   "lang": "en",
   "currency": "KRW",
@@ -22,7 +23,7 @@ Positions along the left and right walls count from the near wall. Positions alo
     "skirting": 12
   },
   "doors":    [{ "wall": "left", "hinge": 100, "latch": 900, "height": 2100, "opens": "in" }],
-  "windows":  [{ "wall": "far", "from": 780, "width": 1150, "sill": 1100, "height": 1000 }],
+  "windows":  [{ "wall": "far", "from": { "mm": 780, "tol": 60 }, "width": 1150, "sill": 1100, "height": 1000 }],
   "fixtures": [{ "wall": "left", "at": 1090, "z": 1180, "kind": "switch", "label": "light switch" }],
   "furniture": [
     {
@@ -51,7 +52,9 @@ Room width, depth, height and window sill can be a plain number or `{ "mm", "sou
 | `manufacturer` | you read it on the linked product page | 5 |
 | `estimated` | everything else | 200 for width and depth, 100 for height and sill, 50 for furniture and door leaf |
 
-`tol` is how far off the number may be, 0 or more. Take it from `calibrate.py` when you have it. Room size, door width and window height are checked in both directions, furniture larger only. Positions (`hinge`, `from`, `at`) have no tolerance, so measure them when something is close.
+`tol` is how far off the number may be, 0 or more. Take it from `calibrate.py` when you have it. Room size, door width, window height and positions are checked in both directions, furniture larger only.
+
+Positions along a wall (`hinge`, `from`, `at`) take the same two forms, with one difference: **a plain number is used exactly as written.** Write `{ "mm": 780, "tol": 60 }` whenever the position was read from footage; the report then says how close it has to be ("within 40 mm of 780 mm"). Without `tol`, an estimated position gets ± 50. A door moves as a whole: `latch` follows `hinge`.
 
 ## Fields
 
@@ -79,6 +82,8 @@ Room width, depth, height and window sill can be a plain number or `{ "mm", "sou
 **rules** — `{ "path": 500 }` is the narrowest passage that still counts as a way through. Raise it to 700–800 for a walking aid or a pram, 900 for a wheelchair.
 
 **lang** — `en` or `ko`, for all reports, the plan and the viewer.
+
+**version** — `1`. Optional. Files written for any 1.x release keep working in later 1.x releases; a file with a higher number is refused with a message to update the skill.
 
 ## Rooms that are not rectangles
 

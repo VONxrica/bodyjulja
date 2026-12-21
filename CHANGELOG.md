@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.2.0
+
+The part that decides the verdict is rewritten. Layouts that were judged correctly before get the same answer, faster.
+
+- **No more trying sizes in steps.** Overlaps, door swings, access, windows and switches are checked at exactly the room sizes where two edges meet, and once between each two of those. Between such sizes no check can change, so nothing is skipped. v0.1.2 did this for room width and depth; it now holds for every uncertain length together.
+- **Door, window and switch positions can have a tolerance.** Write `"hinge": { "mm": 1500, "tol": 80 }` (the same for a window's `from` and a fixture's `at`). The report says how close the position has to be: "within 40 mm of 1,500 mm". A plain number is still used as written, and the report now says so in a note.
+- **About ten times faster.** A room with ten pieces of furniture and ± 200 mm on its size took 13 s and now takes 1 s. The walking path is first answered with yes or no for each case, and measured only where it fails.
+- **Two rare wrong answers fixed.** Something standing on a desk of uncertain height is compared with its neighbours from its lowest possible position upward. The floor where a person stands to use an item no longer grows when the item itself may be larger.
+- **A tall cabinet that cannot be tipped upright** under the ceiling gets a note: it has to be assembled standing.
+- **`"version": 1`** may be written at the top of `room.json`. Files without it are read as version 1.
+
+Checked against 29,000 generated rooms, including ones built to break it (things 8 mm wide aimed at each other, gaps a few millimetres either side of the path width, doors that may be 110 mm off). Every verdict of "fits" was compared with a dense scan of all room sizes and door positions: no wrong "fits".
+
+Known limits: the room is a rectangle; the walking path is found on a 25 mm grid, so a gap within 25 mm of the required width can go either way.
+
 ## v0.1.2
 
 Two more ways to get a wrong **fits**. If you checked a room with an earlier version, run it again before you order.

@@ -57,7 +57,7 @@ Do not scale by a plain pixel ratio (wall pixels ÷ person pixels): a person sta
 
 ## 3. Reconstruct
 
-Write `room.json` with the room, doors, windows and fixtures. `references/room-json.md` has the format and a full example. Use the `mm`, `source` and `tol` from calibration.
+Write `room.json` with the room, doors, windows and fixtures. `references/room-json.md` has the format and a full example. Use the `mm`, `source` and `tol` from calibration. Door, window and switch positions read from footage need a `tol` as well; a plain number there is taken as exact.
 
 Then draw the empty room and **show it to the user before adding furniture**:
 
@@ -110,7 +110,7 @@ For a conflict, first try moving or turning items, then swap the opening type (s
 The scripts assume a rectangular room and do not look at delivery. Check these yourself and mention the ones that matter:
 
 - Will it get in? Front door, lift, stairs, and the room door against the packed size.
-- Can a tall item be stood up? √(height² + depth²) has to be below the ceiling height unless it is assembled upright.
+- A tall item that cannot be tipped upright under this ceiling gets a note in the report. Pass it on: it has to be assembled standing.
 - Columns, pipe boxes, sloped ceilings, radiators: add them as `"category": "other", "owned": true` items.
 - Things in the footage that will change the room: an open ceiling panel, an air conditioner still to be installed, curtains.
 - Outlet load, wall strength for mounting, building rules.
