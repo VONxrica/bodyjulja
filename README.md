@@ -32,9 +32,10 @@ Jiwoo is 172 cm tall and has two photos of the room they're moving into. This is
 >
 > | Length | Now | Must be | Otherwise |
 > |---|---:|---:|---|
-> | room depth | 🟡 3,320 ± 140 | **at least 3,200 mm** | no room to get in and out of bed |
+> | room depth | 🟡 3,310 ± 170 | **at least 3,200 mm** | no room to get in and out of bed |
+> | door position | 🟡 1,520 ± 60 | **within 51 mm of 1,520 mm** | the door hits the wardrobe |
 
-Jiwoo measures that one length, gets 3,240 mm, and can order.
+Jiwoo measures those two, gets 3,240 mm and a door where the photo put it, and can order.
 
 Every check runs with the sizes as estimated, and again across the whole range each estimate could plausibly be off by.
 
@@ -76,22 +77,22 @@ Already have measurements or a floor plan? Start with those. They beat any estim
 
 Jiwoo and their room are invented, so we know the room's true size and can check every answer. The furniture is real.
 
-**1. Jiwoo is the ruler.** Comparing Jiwoo with the wall in pixels gives a ceiling of 2,084 mm. The true one is 2,330: Jiwoo stands closer to the camera, so they look too big. Bodyjulja finds the horizon from the wall edges instead. The horizon crosses everything in the room at the height of the lens, so it works at any distance. Result: 2,360 ± 80 mm.
+**1. Jiwoo is the ruler.** Comparing Jiwoo with the wall in pixels gives a ceiling of 2,084 mm. The true one is 2,330: Jiwoo stands closer to the camera, so they look too big. Bodyjulja finds the horizon from the wall edges instead. The horizon crosses everything in the room at the height of the lens, so it works at any distance. Result: 2,350 ± 110 mm.
 
 ![Photo 1: wall edges meet at the horizon, which crosses both Jiwoo and the wall at lens height](docs/images/photo-1.svg)
 
-**2. The ceiling is the next ruler.** Jiwoo only has to appear once. In the second photo, the ceiling height just found gives the depth of the room: 3,320 ± 140 mm.
+**2. The ceiling is the next ruler.** Jiwoo only has to appear once. In the second photo, the ceiling height just found gives the depth of the room: 3,310 ± 170 mm.
 
 **3. The layout is tested until it holds.** The ± goes into every check.
 
 | First try: conflict | Bed turned: measure first |
 |:---:|:---:|
 | ![Floor plan with bed and wardrobe side by side, marked red](docs/images/plan-1.svg) | ![Floor plan with the bed turned sideways](docs/images/plan-2.svg) |
-| 480 mm between bed and wardrobe, 600 needed to open it | Fits at 3,320 mm deep, fails below 3,200 |
+| 480 mm between bed and wardrobe, 600 needed to open it | Fits at 3,310 mm deep, fails below 3,200 |
 
-**4. One measurement settles it.** The true depth is 3,240 mm. The photos were 8 cm too optimistic, inside the stated ±, and it was exactly the length Bodyjulja asked Jiwoo to measure.
+**4. The tape settles it.** The true depth is 3,240 mm. The photos were 7 cm too optimistic, inside the stated ±, and it was the first length Bodyjulja asked Jiwoo to measure.
 
-**[The full walkthrough](docs/how-it-works.md)** has the arithmetic, where the ± comes from, and how it held up on 500 simulated photo pairs.
+**[The full walkthrough](docs/how-it-works.md)** has the arithmetic, where the ± comes from, and how often the ± held on simulated photos, condition by condition.
 
 ## Seven stages
 

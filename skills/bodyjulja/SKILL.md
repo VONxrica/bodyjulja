@@ -51,13 +51,15 @@ Read `references/calibration.md`, write the picked points to `shots.json`, then:
 python3 $BJ/scripts/calibrate.py shots.json
 ```
 
+Lines that start with `!` are warnings (focal length unknown, ultra-wide lens, shots that disagree). Act on them before you use the numbers.
+
 Use at least two independent views for room width and depth when the footage allows it. In a small room a whole wall rarely fits in one frame; measure it in pieces and let `sums` add them. If two views disagree by more than their ±, re-check the points instead of averaging. Sanity-check against things you recognise: an interior door leaf is usually 700–900 mm wide and about 2,000–2,100 mm high.
 
 Do not scale by a plain pixel ratio (wall pixels ÷ person pixels): a person standing slightly in front of the wall throws it off by 10 cm or more.
 
 ## 3. Reconstruct
 
-Write `room.json` with the room, doors, windows and fixtures. `references/room-json.md` has the format and a full example. Use the `mm`, `source` and `tol` from calibration. Door, window and switch positions read from footage need a `tol` as well; a plain number there is taken as exact.
+Write `room.json` with the room, doors, windows and fixtures. `references/room-json.md` has the format and a full example. Use the `mm`, `source` and `tol` from calibration. Door, window and switch positions read from footage need a `tol` as well (calibration gives it as `.from`); a plain number there is taken as exact.
 
 Then draw the empty room and **show it to the user before adding furniture**:
 
@@ -131,7 +133,7 @@ Photorealistic renders are optional and take far longer. Offer them, and make th
 Lead with the answer, in their language, in this order:
 
 1. The verdict in one sentence.
-2. What to measure first, with the number it has to reach: "Room depth: needs at least 3,200 mm. My estimate is 3,320 ± 140, so measure this before ordering."
+2. What to measure first, with the number it has to reach: "Room depth: needs at least 3,200 mm. My estimate is 3,310 ± 170, so measure this before ordering."
 3. Conflicts, and what you changed or suggest.
 4. Assumptions you made and products you could not confirm.
 5. Links to `viewer.html`, `floorplan.svg` and `shopping-list.md`.

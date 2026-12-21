@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.0
+
+What the ± means is now stated and checked. Estimates from photos get a wider ± than before; a verdict of "fits" from v0.2.0 may turn into "measure first".
+
+- **The ± is a promise about all three room lengths together.** Ceiling, width and depth are inside their ± at the same time in at least 95 of 100 cases. Before, each ± was the error that nine of ten simulated runs stayed within, for that one length. The walkthrough lists eleven conditions this was checked for (lens from 22 to 30 mm, points off by 4 px, a slouching person, an off-centre or bent lens, small and large rooms) and three where it does not hold.
+- **Errors carry from photo to photo.** Every simulated run now goes through all photos: a ceiling that comes out too high in the first photo is the ruler of the second one in that same run. Lengths added up with `sums` are handled the same way.
+- **The focal length is read from the photo file.** Name the file in a shot (`"photo": "frames/IMG_0412.jpg"`). Without it, and without two walls to work it out from, the script assumes 26 mm ± 10% instead of 28 mm ± 8%, and says so. Focal lengths are now taken the way phones state them, which is 4% longer in pixels than before.
+- **Positions along a wall come with a ±.** Give `on_wall` a `corner` and it returns `.from`, ready for a window's `from`, a door's `hinge` or a switch's `at` in `room.json`.
+- **Warnings**: ultra-wide lens, focal length unknown, points read from a cropped copy, shots that disagree.
+- **Picked points were measured, not assumed.** Six agent runs located 132 named points in rendered photos of three rooms. Room corners and the person were off by 2.1 px per axis (root mean square) in a 1,600 px picture, 6.9 px at worst. The simulation assumes 4 px. Five of 132 points were more than 10 px off, all on windows where the frame was taken for the opening; the picking instructions now warn about that.
+- The Jiwoo example follows: door, window and switch positions carry a tolerance, and the report asks for two measurements (room depth and the door) instead of one.
+
+`python3 docs/make_case.py --trials 400` reproduces the table.
+
 ## v0.2.0
 
 The part that decides the verdict is rewritten. Layouts that were judged correctly before get the same answer, faster.

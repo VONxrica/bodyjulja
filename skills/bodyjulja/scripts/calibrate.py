@@ -4,7 +4,8 @@
 Why not simply multiply by a pixel ratio? Nobody stands perfectly flush with a wall, and
 a body 15 cm closer to the camera looks bigger than the wall behind it. This script places
 every point on the floor first, so that error cancels out. Each result comes with a ±
-figure obtained by disturbing clicks, focal length and camera tilt many times over.
+figure obtained by disturbing clicks, focal length and camera tilt many times over, in all
+photos together, so an error in the first photo carries into the ones that build on it.
 
     python3 calibrate.py shots.json            # human-readable table
     python3 calibrate.py shots.json --json     # for writing into room.json
@@ -19,7 +20,13 @@ import sys
 from pathlib import Path
 
 RUNS = 1500
-MIN_RELATIVE_TOL = 0.03  # lens distortion, posture and skirting are not in the simulation
+COVER = 0.95             # share of the simulated runs each ± has to contain
+MIN_RELATIVE_TOL = 0.035  # lens distortion, posture and skirting are not in the simulation
+CLICK = 0.0025           # how far off a picked point is, as a share of the picture's long side
+SENSOR = 34.6            # mm: a 4:3 picture this wide has the diagonal of 35 mm film, which is how phones state focal length
+LENS = (26.0, 0.10)      # main camera of a phone when nothing better is known: 35 mm equivalent, relative spread
+LENS_STATED, LENS_EXACT = 0.03, 0.02  # spread when the photo file or the user states it
+WIDE = 20.0              # below this the picture comes from an ultra-wide lens, which bends straight edges
 
 
 class ShotError(Exception):
@@ -94,14 +101,27 @@ class Camera:
         return scale(r, dot(n, a) / dot(n, r))
 
 
+def lens(shot):
+    """(focal length in pixels, relative spread, where it comes from)."""
+    wide = max(shot["image"])
+    if shot.get("focal_px"):
+        return shot["focal_px"], LENS_EXACT, "given"
+    if shot.get("focal_equiv_mm"):
+        return shot["focal_equiv_mm"] / SENSOR * wide, LENS_STATED, shot.get("_lens", "given")
+    return LENS[0] / SENSOR * wide, LENS[1], "assumed"
+
+
 def solve(shot, known, rng=None):
-    """One pass over a shot. With rng, every input is disturbed within its plausible error."""
+    """One pass over a shot. With rng, every input is disturbed within its plausible error.
+
+    `known` holds lengths from earlier shots as plain numbers: the values of this same run when simulating.
+    """
     size = shot["image"]
-    click = shot.get("click_px", max(size) * 0.0025)
+    click = shot.get("click_px", max(size) * CLICK)
     j = (lambda p: [p[0] + rng.gauss(0, click), p[1] + rng.gauss(0, click)]) if rng else (lambda p: list(p))
-    focal = shot.get("focal_px") or shot.get("focal_equiv_mm", 28) / 36.0 * max(size)
+    focal, spread, _ = lens(shot)
     if rng:
-        focal *= rng.gauss(1, 0.02 if shot.get("focal_px") else 0.08)
+        focal *= math.exp(rng.gauss(0, spread))
     hz = shot.get("horizon") or {}
     if "lines" in hz:
         hz = {k: [[j(p) for p in line] for line in hz[k]] for k in ("lines", "lines_2") if k in hz}
@@ -117,19 +137,19 @@ def solve(shot, known, rng=None):
     if isinstance(mm, str):
         if mm not in known:
             raise ShotError(f"reference \"{mm}\" has not been solved by an earlier shot")
-        mm = [known[mm][0] - known[mm][1], known[mm][0] + known[mm][1]]
+        mm = known[mm]
     lo, hi = mm if isinstance(mm, list) else (mm, mm)
     flo, fhi = ref.get("footwear_mm", [0, 0])
     real = (rng.uniform(lo, hi) + rng.uniform(flo, fhi)) if rng else (lo + hi + flo + fhi) / 2.0
     k = real / cam.height_above(j(ref["base"]), j(ref["top"]))
 
-    out = {}
+    out = {"_focal": cam.f}
     for name, h in shot.get("heights", {}).items():
         out[name] = k * cam.height_above(j(h["base"]), j(h["top"]))
     for name, (a, b) in shot.get("floor_spans", {}).items():
         out[name] = k * norm(add(cam.on_plane(j(a), 0.0), cam.on_plane(j(b), 0.0), -1))
     if shot.get("ceiling_spans"):
-        ceiling = out.get("ceiling") or (known["ceiling"][0] if "ceiling" in known else None)
+        ceiling = out.get("ceiling") or known.get("ceiling")
         if not ceiling:
             raise ShotError("ceiling_spans need a \"ceiling\" height in this shot or an earlier one")
         for name, (a, b) in shot["ceiling_spans"].items():
@@ -142,52 +162,150 @@ def solve(shot, known, rng=None):
         run = k * norm(add(d, cam.up, -rise))
         out[f"{name}.run"], out[f"{name}.rise"] = run, k * abs(rise)
         out[f"{name}.z"] = k * (1.0 + min(dot(a, cam.up), dot(b, cam.up)))
+        if "corner" in w:  # how far along the wall the first point is, from the corner where the wall starts
+            d = add(a, cam.on_plane(j(w["corner"]), 0.0), -1)
+            out[f"{name}.from"] = k * norm(add(d, cam.up, -dot(d, cam.up)))
     return out
 
 
-def calibrate(doc, runs=RUNS, seed=7):
-    """Return {name: (mm, tolerance, [(shot name, mm, tolerance), ...])}."""
-    results, known = {}, {}
+class Result(dict):
+    """{name: (mm, tolerance, [(shot name, mm, tolerance), ...])}, plus remarks for whoever reads the numbers."""
+    notes = ()
+
+
+def spread_of(samples, mid):
+    """The error that COVER of the runs stay within."""
+    err = sorted(abs(s - mid) for s in samples if s is not None)
+    return err[min(len(err) - 1, int(len(err) * COVER))]
+
+
+def fold(rows):
+    """Several shots of one length, weighted by precision: (value, one value per run)."""
+    w = [1 / max(t, 1e-9) ** 2 for _, _, t, _ in rows]
+    mid = sum(v * k for (_, v, _, _), k in zip(rows, w)) / sum(w)
+    runs = []
+    for each in zip(*(r[3] for r in rows)):
+        got = [(s, k) for s, k in zip(each, w) if s is not None]
+        runs.append(sum(s * k for s, k in got) / sum(k for _, k in got) if got else None)
+    return mid, runs
+
+
+def calibrate(doc, runs=RUNS, seed=7, base=None):
+    """Solve every shot, then repeat all of them together `runs` times with disturbed inputs.
+
+    Returns {name: (mm, tolerance, [(shot name, mm, tolerance), ...])}. `base` is the folder that photo paths are relative to.
+    """
+    rows, notes = {}, []  # rows: name → [(label, mm, tolerance, [value in each run])]
+    mid, each = {}, [{} for _ in range(runs)]
     for i, shot in enumerate(doc["shots"]):
         label = shot.get("name", f"shot {i + 1}")
         rng = random.Random(seed + i)
         try:
-            mid = solve(shot, known)
+            shot = from_photo(shot, base, label, notes)
+            here = solve(shot, mid)
         except KeyError as e:
             raise ShotError(f"{label}: missing {e}")
         except ShotError as e:
             raise ShotError(f"{label}: {e}")
-        samples = {n: [] for n in mid}
-        for _ in range(runs):
+        equiv, how = here.pop("_focal") * SENSOR / max(shot["image"]), "two walls" if "lines_2" in (shot.get("horizon") or {}) else lens(shot)[2]
+        if how != "assumed" and equiv < WIDE:
+            notes.append(f"{label}: this looks like an ultra-wide lens (about {equiv:.0f} mm). Its pictures bend straight edges; use a photo taken at 1x.")
+        elif how == "assumed":
+            notes.append(f"{label}: focal length unknown, so a phone's main camera is assumed ({LENS[0]:.0f} mm ± {100 * LENS[1]:.0f}%). "
+                         "Naming the photo file (\"photo\") or picking a second wall (\"lines_2\") makes the result tighter.")
+        tries = []
+        for known in each:
             try:
-                for n, v in solve(shot, known, rng).items():
-                    samples[n].append(v)
-            except (ShotError, ZeroDivisionError):
-                pass
-        for n, v in mid.items():
-            err = sorted(abs(s - v) for s in samples[n])
-            if len(err) < runs * 0.8:
+                tries.append(solve(shot, known, rng))
+            except (ShotError, ZeroDivisionError, KeyError):
+                tries.append(None)
+        for n, v in here.items():
+            samples = [t[n] if t else None for t in tries]
+            if sum(s is not None for s in samples) < runs * 0.8:
                 raise ShotError(f"{label}: \"{n}\" is too unstable to use; a point sits too close to the horizon")
-            results.setdefault(n, []).append((label, v, max(err[int(len(err) * 0.9)], MIN_RELATIVE_TOL * v)))
-        known = {n: combine(r)[:2] for n, r in results.items()}
+            rows.setdefault(n, []).append((label, v, max(spread_of(samples, v), MIN_RELATIVE_TOL * v), samples))
+        for n in here:  # what later shots may use as their ruler
+            mid[n], line = fold(rows[n])
+            for known, v in zip(each, line):
+                if v is None:
+                    known.pop(n, None)
+                else:
+                    known[n] = v
     for name, routes in doc.get("sums", {}).items():
         for route in routes if isinstance(routes[0], list) else [routes]:
-            missing = [n for n in route if n not in known]
+            missing = [n for n in route if n not in mid]
             if missing:
                 raise ShotError(f"sums: \"{name}\" uses {', '.join(missing)}, which no shot measures")
-            total = sum(known[n][0] for n in route)
-            # Clicks are independent between pieces; the shared ruler is not, hence the floor.
-            tol = max(math.sqrt(sum(known[n][1] ** 2 for n in route)), MIN_RELATIVE_TOL * total)
-            results.setdefault(name, []).append((" + ".join(route), total, tol))
-    return {n: combine(r) for n, r in results.items()}
+            total = sum(mid[n] for n in route)
+            samples = [sum(known[n] for n in route) if all(n in known for n in route) else None for known in each]
+            rows.setdefault(name, []).append((" + ".join(route), total, max(spread_of(samples, total), MIN_RELATIVE_TOL * total), samples))
+    out = Result()
+    for n, r in rows.items():
+        value, line = fold(r)
+        # Never claim to be surer than the shots agree with each other.
+        tol = max(spread_of(line, value), MIN_RELATIVE_TOL * value, max(abs(v - value) for _, v, _, _ in r))
+        out[n] = (10 * round(value / 10), 10 * math.ceil(tol / 10), [(l, v, t) for l, v, t, _ in r])
+        if len(r) > 1 and max(v for _, v, _, _ in r) - min(v for _, v, _, _ in r) > 2 * min(t for _, _, t, _ in r):
+            notes.append(f"{n}: shots disagree ({', '.join(f'{v:.0f}' for _, v, _, _ in r)}); re-check the points before using this")
+    out.notes = notes
+    return out
 
 
-def combine(rows):
-    """Weight shots by precision, but never claim to be surer than they agree with each other."""
-    w = [1 / t ** 2 for _, _, t in rows]
-    mm = sum(v * k for (_, v, _), k in zip(rows, w)) / sum(w)
-    tol = max(min(t for _, _, t in rows), max(abs(v - mm) for _, v, _ in rows))
-    return 10 * round(mm / 10), 10 * math.ceil(tol / 10), rows
+def from_photo(shot, base, label, notes):
+    """Fill in picture size and focal length from the photo file, when the shot names one."""
+    if "photo" not in shot:
+        return shot
+    path = Path(base or ".") / shot["photo"]
+    try:
+        size, equiv = exif(path.read_bytes())
+    except OSError:
+        raise ShotError(f"cannot read the photo {path}")
+    shot = dict(shot)
+    if size and "image" not in shot:
+        shot["image"] = list(size)
+    if equiv and size and "focal_px" not in shot and "focal_equiv_mm" not in shot:
+        w, h = shot["image"]
+        if abs(w * size[1] - h * size[0]) > 0.02 * w * size[1]:
+            notes.append(f"{label}: the points were read from a cropped copy of {shot['photo']}, so the focal length in the file does not apply")
+        else:
+            shot["focal_equiv_mm"], shot["_lens"] = equiv, "photo file"
+    return shot
+
+
+def exif(data):
+    """((width, height), 35 mm equivalent focal length) of a JPEG file, None for what it does not say."""
+    size = equiv = None
+    i = 2
+    while data[:2] == b"\xff\xd8" and i + 4 <= len(data) and data[i] == 0xFF:
+        marker, n = data[i + 1], int.from_bytes(data[i + 2:i + 4], "big")
+        part = data[i + 4:i + 2 + n]
+        if marker == 0xE1 and part[:6] == b"Exif\0\0":
+            equiv = focal_35(part[6:])
+        if marker in (0xC0, 0xC1, 0xC2):
+            size = int.from_bytes(part[3:5], "big"), int.from_bytes(part[1:3], "big")
+        if marker == 0xDA:
+            break
+        i += 2 + n
+    return size, equiv
+
+
+def focal_35(t):
+    """FocalLengthIn35mmFilm from an Exif block, unless digital zoom makes it meaningless."""
+    order = "little" if t[:2] == b"II" else "big"
+    u = lambda at, n: int.from_bytes(t[at:at + n], order)
+
+    def folder(at):
+        return {u(at + 2 + 12 * k, 2): (u(at + 4 + 12 * k, 2), at + 10 + 12 * k) for k in range(u(at, 2))} if 0 < at < len(t) else {}
+
+    def value(entry):
+        kind, at = entry
+        if kind == 5:  # a fraction, stored elsewhere
+            return u(u(at, 4), 4) / (u(u(at, 4) + 4, 4) or 1)
+        return u(at, 2 if kind == 3 else 4)
+
+    sub = folder(value(folder(u(4, 4)).get(0x8769, (4, 0))) if 0x8769 in folder(u(4, 4)) else 0)
+    equiv, zoom = (value(sub[k]) if k in sub else 0 for k in (0xA405, 0xA404))
+    return float(equiv) if equiv and zoom <= 1.01 else None
 
 
 def main():
@@ -196,19 +314,21 @@ def main():
     p.add_argument("--json", action="store_true", help="print room.json-ready values")
     a = p.parse_args()
     try:
-        res = calibrate(json.loads(Path(a.shots).read_text(encoding="utf-8")))
+        res = calibrate(json.loads(Path(a.shots).read_text(encoding="utf-8")), base=Path(a.shots).parent)
     except (ShotError, OSError, json.JSONDecodeError) as e:
         sys.exit(f"calibrate: {e}")
     if a.json:
         print(json.dumps({n: {"mm": mm, "source": "estimated", "tol": tol} for n, (mm, tol, _) in res.items()}, indent=2))
+        for note in res.notes:
+            print("! " + note, file=sys.stderr)
         return
     for n, (mm, tol, rows) in res.items():
         if n.endswith((".rise", ".run")) and mm < 50:
             continue  # two points at the same height, or one above the other
         detail = "" if len(rows) == 1 else "   from " + ", ".join(f"{l}: {v:.0f}" for l, v, _ in rows)
         print(f"{n:24s} {mm:6d} ± {tol:d} mm{detail}")
-        if len(rows) > 1 and max(v for _, v, _ in rows) - min(v for _, v, _ in rows) > 2 * min(t for _, _, t in rows):
-            print(f"{'':24s} ! shots disagree; re-check the points before using this")
+    for note in res.notes:
+        print("! " + note)
 
 
 if __name__ == "__main__":

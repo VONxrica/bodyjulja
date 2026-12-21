@@ -54,7 +54,8 @@ def plain(**kw):
 class Verdicts(unittest.TestCase):
     def test_demo_goes_from_conflict_to_measure_to_fits(self):
         self.assertEqual([run(base=example(s))[0]["verdict"] for s in STEPS], ["conflict", "measure", "fits"])
-        self.assertEqual([(m["length"], m["limit"]) for m in run()[0]["measure_first"]], [("room.depth", 3200)])
+        self.assertEqual([(m["length"], m["sense"], m["limit"]) for m in run()[0]["measure_first"]],
+                         [("room.depth", "min", 3200), ("doors[0].hinge", "within", 51), ("doors[0].leaf", "max", 843)])
 
     def test_limits_are_the_real_tipping_points(self):
         def depth(mm):
@@ -105,6 +106,14 @@ class Walkthrough(unittest.TestCase):
             text = (ROOT / "docs" / page).read_text(encoding="utf-8")
             for f in facts:
                 self.assertIn(f, text, page)
+
+    def test_the_promise_about_the_plus_minus_holds_in_a_small_sample(self):
+        rows = [next(iter(make_case.PROMISED)), list(make_case.PROMISED)[-1]]
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            share = make_case.grade(32, 150, rows)
+        for name in rows:
+            self.assertGreaterEqual(share[name], 0.9, name)  # the full table, 400 pairs per row, is in docs/how-it-works.md
 
     def test_the_plans_are_current(self):
         for i, s in enumerate(STEPS):
@@ -629,6 +638,77 @@ class Calibration(unittest.TestCase):
         self.assertGreaterEqual(r["width"][1], max(r["a"][1], r["b"][1]))
         with self.assertRaises(calibrate.ShotError):
             calibrate.calibrate({"shots": [s], "sums": {"width": ["a", "nope"]}}, runs=20)
+
+    # Added in v0.3.0
+
+    @staticmethod
+    def jpeg(width, height, equiv=None, zoom=None):
+        """The smallest file that says what a phone says about a photo."""
+        entries = [(0xA405, 3, equiv)] if equiv else []
+        tiff = b"II*\0" + (8).to_bytes(4, "little") + (1).to_bytes(2, "little") + (0x8769).to_bytes(2, "little") + (4).to_bytes(2, "little") + (1).to_bytes(4, "little") + (26).to_bytes(4, "little") + bytes(4)
+        extra = b""
+        if zoom:
+            at = 26 + 2 + 12 * (len(entries) + 1) + 4
+            entries.append((0xA404, 5, at))
+            extra = int(zoom * 100).to_bytes(4, "little") + (100).to_bytes(4, "little")
+        tiff += len(entries).to_bytes(2, "little") + b"".join(tag.to_bytes(2, "little") + kind.to_bytes(2, "little") + (1).to_bytes(4, "little") + v.to_bytes(4, "little") for tag, kind, v in entries) + bytes(4) + extra
+        app1 = b"Exif\0\0" + tiff
+        frame = b"\x08" + height.to_bytes(2, "big") + width.to_bytes(2, "big") + b"\x01\x01\x11\x00"
+        return b"\xff\xd8\xff\xe1" + (len(app1) + 2).to_bytes(2, "big") + app1 + b"\xff\xc0" + (len(frame) + 2).to_bytes(2, "big") + frame + b"\xff\xda\x00\x02"
+
+    def test_the_photo_file_states_the_focal_length(self):
+        import tempfile
+        self.assertEqual(calibrate.exif(self.jpeg(4032, 3024, 26)), ((4032, 3024), 26.0))
+        self.assertEqual(calibrate.exif(self.jpeg(4032, 3024, 26, zoom=2.0)), ((4032, 3024), None))  # digital zoom: the number no longer describes the picture
+        self.assertEqual(calibrate.exif(b"not a picture"), (None, None))
+        shot = self.shot(150)
+        del shot["focal_px"]
+        blind = calibrate.calibrate({"shots": [shot]}, runs=300)
+        self.assertTrue(any("focal length unknown" in n for n in blind.notes))
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "a.jpg").write_bytes(self.jpeg(648, 1152, 26))  # 850 px is 25.5 mm on this picture
+            Path(d, "cut.jpg").write_bytes(self.jpeg(648, 900, 26))
+            told = calibrate.calibrate({"shots": [{**shot, "photo": "a.jpg"}]}, runs=300, base=d)
+            self.assertEqual(told.notes, [])
+            self.assertLess(told["width"][1], blind["width"][1])
+            self.assertLessEqual(abs(told["width"][0] - 2500), told["width"][1])
+            cut = calibrate.calibrate({"shots": [{**shot, "photo": "cut.jpg"}]}, runs=50, base=d)
+            self.assertTrue(any("cropped" in n for n in cut.notes))
+            with self.assertRaises(calibrate.ShotError):
+                calibrate.calibrate({"shots": [{**shot, "photo": "missing.jpg"}]}, runs=20, base=d)
+
+    def test_where_a_window_starts_along_its_wall(self):
+        s = self.shot(150)
+        s["on_wall"]["window"]["corner"] = self.px(0, self.D, 0)
+        r = calibrate.calibrate({"shots": [s]}, runs=200)
+        self.assertLessEqual(abs(r["window.from"][0] - 520), 10)
+        self.assertGreaterEqual(r["window.from"][1], 10)
+
+    def test_an_error_in_the_first_photo_carries_into_the_second(self):
+        def width_tol(height):
+            first, second = self.shot(150), self.shot(0)
+            first["reference"]["mm"] = height
+            first.pop("floor_spans"), first.pop("ceiling_spans"), first.pop("on_wall")
+            h = second.pop("heights")["ceiling"]
+            second["reference"] = {**h, "mm": "ceiling"}
+            second.pop("ceiling_spans"), second.pop("on_wall")
+            r = calibrate.calibrate({"shots": [first, second]}, runs=400)
+            return r["ceiling"][1] / r["ceiling"][0], r["width"][1] / r["width"][0]
+        sure, unsure = width_tol(1720), width_tol([1620, 1820])
+        self.assertGreater(unsure[0], 0.045)  # nobody knows the person's height to better than 10 cm here
+        self.assertGreater(unsure[1], 0.045)  # so the width measured with that ceiling cannot be surer
+        self.assertLess(sure[1], unsure[1])
+
+    def test_an_ultra_wide_lens_is_pointed_out(self):
+        self.F = 540  # 16 mm on this picture
+        try:
+            q = lambda x, y, z: self.px(x, y, z, yaw=math.radians(-40), pitch=math.radians(8))
+            W, D, H = self.W, self.D, self.H
+            shot = {"image": [648, 1152], "horizon": {"lines": [[q(W, 2000, 0), q(W, D, 0)], [q(W, 2000, H), q(W, D, H)]], "lines_2": [[q(1500, D, 0), q(W, D, 0)], [q(1500, D, H), q(W, D, H)]]},
+                    "reference": {"base": q(W, D, 0), "top": q(W, D, H), "mm": 2300}, "floor_spans": {"part": [q(1500, D, 0), q(W, D, 0)]}}
+            self.assertTrue(any("ultra-wide" in n for n in calibrate.calibrate({"shots": [shot]}, runs=50).notes))
+        finally:
+            del self.F
 
     def test_impossible_points_are_refused(self):
         s = self.shot(0)

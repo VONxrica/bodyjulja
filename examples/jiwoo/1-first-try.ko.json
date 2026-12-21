@@ -1,27 +1,28 @@
 {
+  "version": 1,
   "name": "지우의 방",
   "lang": "ko",
   "room": {
-    "width": { "mm": 2780, "source": "estimated", "tol": 90 },
-    "depth": { "mm": 3320, "source": "estimated", "tol": 140 },
-    "height": { "mm": 2360, "source": "estimated", "tol": 80 },
+    "width": { "mm": 2780, "source": "estimated", "tol": 100 },
+    "depth": { "mm": 3310, "source": "estimated", "tol": 170 },
+    "height": { "mm": 2350, "source": "estimated", "tol": 110 },
     "skirting": 12
   },
   "doors": [
-    { "wall": "near", "hinge": 1520, "latch": 720, "height": 2050, "opens": "in" }
+    { "wall": "near", "hinge": { "mm": 1520, "tol": 60 }, "latch": 720, "height": 2050, "opens": "in" }
   ],
   "windows": [
     {
       "wall": "far",
-      "from": 780,
+      "from": { "mm": 810, "tol": 80 },
       "width": 1150,
       "sill": { "mm": 1100, "source": "estimated", "tol": 40 },
       "height": 1000
     }
   ],
   "fixtures": [
-    { "wall": "near", "at": 1640, "z": 1200, "kind": "switch", "label": "전등 스위치" },
-    { "wall": "right", "at": 800, "z": 300, "kind": "power", "label": "콘센트" }
+    { "wall": "near", "at": { "mm": 1640, "tol": 60 }, "z": 1200, "kind": "switch", "label": "전등 스위치" },
+    { "wall": "right", "at": { "mm": 800, "tol": 60 }, "z": 300, "kind": "power", "label": "콘센트" }
   ],
   "furniture": [
     {

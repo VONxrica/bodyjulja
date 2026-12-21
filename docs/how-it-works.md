@@ -10,7 +10,7 @@ Jiwoo and the room are invented. That is the point: because we made the room up,
 |---|---|
 | Bed under the window, wardrobe beside it | 🔴 Conflict: the wardrobe is 120 mm short of space to open |
 | Bed turned sideways | 📏 Measure first: the room must be at least 3,200 mm deep |
-| Jiwoo measures that one length: 3,240 mm | 🟢 Fits |
+| Jiwoo measures the depth (3,240 mm) and the door | 🟢 Fits |
 
 ## 1. One person sets the scale
 
@@ -34,7 +34,7 @@ ceiling     = lens height × (floor − ceiling) ÷ (floor − horizon)
 
 The numbers in brackets are pixel rows, counted from the top of the photo. Two lines of arithmetic, and the error drops from 25 cm to 4 cm.
 
-[`calibrate.py`](../skills/bodyjulja/scripts/calibrate.py) does the same in 3D. It also corrects for a tilted phone, using the corner of the room as a plumb line, and it can measure along the floor and on walls. Result: **ceiling 2,360 ± 80, room width 2,780 ± 90.**
+[`calibrate.py`](../skills/bodyjulja/scripts/calibrate.py) does the same in 3D. It also corrects for a tilted phone, using the corner of the room as a plumb line, and it can measure along the floor and on walls. Result: **ceiling 2,350 ± 110, room width 2,780 ± 100.**
 
 ## 2. The ceiling becomes the next ruler
 
@@ -42,7 +42,7 @@ The numbers in brackets are pixel rows, counted from the top of the photo. Two l
 
 Jiwoo isn't in the second photo. They don't need to be: the ceiling height is known now, so the corner of the room is the ruler. Here two walls are visible, and they meet at a right angle. That is enough to work out the zoom of the lens as well, instead of assuming it.
 
-Result: **room depth 3,320 ± 140.**
+Result: **room depth 3,310 ± 170.**
 
 ## 3. Where the ± comes from
 
@@ -51,29 +51,41 @@ Nobody picks points perfectly, and the lens is never known exactly. So the scrip
 | Disturbed | By about |
 |---|---|
 | every picked point | 4 px in a 1,600 px photo |
-| the focal length, when two walls don't reveal it | 8% |
+| the focal length, when neither the photo file nor two walls reveal it | 10% around 26 mm |
 | camera tilt, when no vertical edge is given | 1.5° |
 | the person's height and shoes | anywhere in the range you give |
 
-The ± is the error that nine out of ten runs stay within. It is never allowed below 3%, because posture and lens distortion aren't simulated. The ceiling's ± carries over into the second photo, which is one reason the depth is less certain than the width.
+The ± is the error that 95 of 100 runs stay within. It is never allowed below 3.5%, because posture and lens distortion aren't simulated. Each run goes through both photos: a ceiling that came out too high in photo 1 is the ruler of photo 2 in that same run. That is one reason the depth is less certain than the width.
 
-**Does the ± hold up?** We repeated Jiwoo's case with 500 random photo pairs: another phone, another place to stand, other sloppy clicks.
+**Does the ± hold up?** The promise is that all three lengths (ceiling, width, depth) are inside their ± at the same time in at least 95 of 100 cases. We checked it on 400 simulated photo pairs per row: another phone, another place to stand, other sloppy clicks. Each row changes one thing.
 
-| | Typical error | Typical ± | Truth inside the ± |
+| Condition | Typical error, depth | Typical ±, depth | All three inside their ± |
 |---|---:|---:|---:|
-| Ceiling | 30 mm | 90 mm | 99% |
-| Width | 20 mm | 90 mm | 100% |
-| Depth | 40 mm | 150 mm | 99% |
-| Ceiling by pixel ratio | 280 mm | none | – |
+| Phone main camera (24–28 mm), points off by 2.5 px | 40 mm | 200 mm | 100% |
+| Wider lens, 22 mm | 60 mm | 180 mm | 99% |
+| Narrower lens or cropped video, 30 mm | 90 mm | 260 mm | 99% |
+| Focal length read from the photo file | 30 mm | 170 mm | 100% |
+| Points off by 4 px | 60 mm | 200 mm | 98% |
+| Person stands 20 mm shorter than stated | 50 mm | 200 mm | 100% |
+| Lens axis up to 2% off the middle | 40 mm | 200 mm | 100% |
+| Barrel distortion, 3% at the edge | 40 mm | 190 mm | 100% |
+| Small room, 2.4 × 2.8 m | 40 mm | 190 mm | 100% |
+| Large room, 4.5 × 6.0 m | 120 mm | 560 mm | 100% |
+| Several at once: 4 px, 20 mm shorter, barrel 1%, axis 1.5% off | 60 mm | 200 mm | 97% |
+| *Outside the promise:* points off by 8 px | 110 mm | 200 mm | 70% |
+| *Outside the promise:* ultra-wide lens, 13 mm | 160 mm | 260 mm | 70% |
+| *Outside the promise:* person stands 50 mm shorter than stated | 100 mm | 200 mm | 88% |
 
-These are simulated photos of one room. Real ones add bent lenses, slouching and blurry corners, so expect worse. Run it yourself: `python3 docs/make_case.py --trials 500`.
+A plain pixel ratio is off by 280 mm on the ceiling in the same photos, and has no ± at all.
+
+These are simulated photos. Real ones add blur, clutter and corners hidden behind furniture. Run it yourself: `python3 docs/make_case.py --trials 400`.
 
 ## 4. Every size keeps its source
 
 Everything goes into one file, with the origin of each length next to it:
 
 ```json
-"depth": { "mm": 3320, "source": "estimated", "tol": 140 }
+"depth": { "mm": 3310, "source": "estimated", "tol": 170 }
 ```
 
 ```json
@@ -106,7 +118,7 @@ The script checks this for every item, plus walls, ceiling, door swing, windows,
 
 The agent turns the bed along the window wall and moves the wardrobe to the opposite wall. With the estimated sizes everything passes.
 
-That is only half the answer. Bodyjulja checks again with each estimate at its worst. The room could be 140 mm less deep, and then the bed is 30 mm short of space to get in. So the answer is not "fits" but "measure first".
+That is only half the answer. Bodyjulja checks again with each estimate at its worst. The room could be 170 mm less deep, and then the bed is 70 mm short of space to get in. So the answer is not "fits" but "measure first".
 
 To find out *what* to measure, it shrinks one length at a time and looks for the point where the check flips:
 
@@ -114,14 +126,17 @@ To find out *what* to measure, it shrinks one length at a time and looks for the
 20 + 1,660 bed + 500 to get in + 1,000 wardrobe + 20 = 3,200 mm
 ```
 
-The width has a ± too, but this layout survives it. Jiwoo only has to measure one length, and knows the number to beat before taking out the tape.
+The door gets the same treatment. Where it sits along its wall was read from a photo too, give or take 60 mm. If it is more than 51 mm off, or wider than 843 mm, it no longer opens fully past the wardrobe.
 
-## 7. One measurement settles it
+The width has a ± too, but this layout survives it. Jiwoo has two things to measure, the depth and the door, and knows the numbers to beat before taking out the tape.
 
-Jiwoo measures the depth: 3,240 mm. One line changes in the file:
+## 7. The tape settles it
+
+Jiwoo measures the depth: 3,240 mm. The door is where the photo put it. Two lines change in the file:
 
 ```json
 "depth": { "mm": 3240, "source": "measured" }
+"doors": [{ "wall": "near", "hinge": 1520, "latch": 720, "height": 2050, "opens": "in", "source": "measured" }]
 ```
 
 The same check now has 40 mm to spare, and the verdict is **fits**. The width and the ceiling are still estimates, and that's fine: nothing depends on their last centimetre.
@@ -130,11 +145,11 @@ The same check now has 40 mm to spare, and the verdict is **fits**. The width an
 
 | | Estimated from photos | True size | Off by | Inside the ±? |
 |---|---:|---:|---:|:---:|
-| Ceiling | 2,360 ± 80 | 2,330 | 30 mm | ✓ |
-| Width | 2,780 ± 90 | 2,760 | 20 mm | ✓ |
-| Depth | 3,320 ± 140 | 3,240 | 80 mm | ✓ |
+| Ceiling | 2,350 ± 110 | 2,330 | 20 mm | ✓ |
+| Width | 2,780 ± 100 | 2,760 | 20 mm | ✓ |
+| Depth | 3,310 ± 170 | 3,240 | 70 mm | ✓ |
 
-The depth was 8 cm too optimistic. That could have been an expensive mistake, and it is the length Bodyjulja asked Jiwoo to measure.
+The depth was 7 cm too optimistic. That could have been an expensive mistake, and it is the length Bodyjulja asked Jiwoo to measure.
 
 ## Run it yourself
 
