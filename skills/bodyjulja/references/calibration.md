@@ -58,6 +58,16 @@ This gives `ceiling 2350 ± 110 mm`. The true height of this invented room is 2,
 | `on_wall` | Things on a wall: `"window": { "floor_line": [p, q], "points": [lower-left, upper-right] }`, where the floor line is any two points on the bottom edge of that wall. Returns `.run` (width), `.rise` (height) and `.z` (height of the lower point above the floor). Add `"corner": [x, y]`, the floor corner where that wall starts (its left end for the near and far wall, its near end for the left and right wall), and you also get `.from`: how far along the wall the first point is. That is the `from` of a window, the `hinge` or `latch` of a door, the `at` of a switch, and its ± is their `tol`. All of these get at least ± 50 mm, about the width of a frame. For a switch, give the same point twice. If only the corner at the other end is visible, use that one as `corner` and subtract, see `sums` below. |
 | `focal_equiv_mm` | Only if you know it and cannot name the photo file: the number a phone states, 24 to 28 for most main cameras. Without it the script assumes 26 ± 10%; do not type that in yourself, or the ± gets too small. Video is often cropped to 30 or more, so prefer `lines_2` there. `focal_px` if you have the exact value. |
 
+## Look at what you picked
+
+The ± covers points that are a few pixels off. It cannot cover a point on the wrong edge, and nothing in the numbers gives that away. So draw the points over the photos and open every picture:
+
+```bash
+python3 $BJ/scripts/check_points.py shots.json --out check
+```
+
+Red, orange, blue and yellow lines run across the whole picture. Follow each one from end to end: where the edge it belongs to is visible, the line has to lie on it. A line that leaves its edge has a wrong point, and all lengths from that shot are wrong with it. Straight lines that bend away evenly at the borders of the picture mean lens distortion, not a wrong point. Correct, run again, and only then use the lengths.
+
 ## More than one view
 
 The person only has to appear once. After that, any length an earlier shot measured can be the ruler; give its name as `mm`. Usually that is the ceiling:

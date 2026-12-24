@@ -4,6 +4,7 @@
 
 Fixes from twelve test runs in which an agent used the skill on its own: six on rendered photos of three rooms, two of the same with v0.1.1, four on typed requests.
 
+- **`check_points.py` draws the picked points over the photos.** In a further run one point on a ceiling edge was 60 px off; the room width came out 380 mm short with a stated ± 330, and no number showed it. Drawn over the photo, the line visibly leaves its edge. Looking at these pictures is now part of the calibration step.
 - **Windows have an uncertain size too.** `width` and `height` of a window take a `tol`. Before, a window read too narrow from a photo could let a tall cabinet stand in front of its edge without a word. A plain number still counts as exact.
 - **Lengths read off a wall get at least ± 50 mm.** The runs picked the edge of the glass instead of the frame and were up to 65 mm off. The instructions now name the edge to pick.
 - **A gap of 0 means "against the skirting".** It used to be a conflict ("12 mm short"), and half of the runs tripped over it.

@@ -48,8 +48,11 @@ Footage shows someone's home and often their face. Keep it on the user's machine
 Read `references/calibration.md`, write the picked points to `shots.json`, then:
 
 ```bash
+python3 $BJ/scripts/check_points.py shots.json --out check   # draws the points over the photos
 python3 $BJ/scripts/calibrate.py shots.json
 ```
+
+Open every picture in `check/` and follow each line along its edge before you use a number. One point on the wrong edge spoils a whole shot, and the ± does not cover it.
 
 Lines that start with `!` are warnings (focal length unknown, ultra-wide lens, shots that disagree). Act on them before you use the numbers.
 

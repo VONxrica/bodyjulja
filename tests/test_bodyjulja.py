@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "skills/bodyjulja/scripts"), str(ROOT / "docs")]
 import build_viewer
 import calibrate
+import check_points
 import make_case
 import render_floorplan
 import roomspec
@@ -763,6 +764,17 @@ class Calibration(unittest.TestCase):
             self.assertTrue(any("ultra-wide" in n for n in calibrate.calibrate({"shots": [shot]}, runs=50).notes))
         finally:
             del self.F
+
+    def test_picked_points_are_drawn_over_the_photo(self):
+        shot = {**self.shot(150), "vertical": [self.px(0, self.D, 0), self.px(0, self.D, self.H)]}
+        drawn = check_points.marks(shot)
+        self.assertEqual({m[0] for m in drawn}, {"horizon.lines", "vertical", "reference", "heights.ceiling", "floor_spans.width", "ceiling_spans.width",
+                                                 "on_wall.window.floor_line", "on_wall.window.points"})
+        pixels = bytearray(3 * 60 * 40)
+        check_points.draw(pixels, 60, 40, [20, 10], [30, 15], (255, 0, 0), True, 1)
+        at = lambda x, y: bytes(pixels[3 * (y * 60 + x):3 * (y * 60 + x) + 3])
+        self.assertEqual({at(2, 1), at(20, 10), at(50, 25)}, {b"\xff\0\0"})  # all along the line, beyond the two points as well
+        self.assertEqual(at(50, 5), b"\0\0\0")
 
     def test_impossible_points_are_refused(self):
         s = self.shot(0)
