@@ -14,9 +14,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import version
+
 
 def main():
     p = argparse.ArgumentParser(description="Extract timestamped frames and a contact sheet from videos.")
+    version.flag(p)
     p.add_argument("videos", nargs="+")
     p.add_argument("--out", default="frames")
     p.add_argument("--fps", type=float, default=2.0)

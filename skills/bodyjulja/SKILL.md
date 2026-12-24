@@ -1,6 +1,8 @@
 ---
 name: bodyjulja
 description: Plan a real room's interior from phone footage, starting with its size. Checks whether real furniture fits before buying it. Rebuilds the room from ordinary phone photos or video, using the user's height as the ruler (no LiDAR, no floor plan needed; tape measurements welcome), places products at their real sizes, checks overlaps, door swings, walking paths and drawer clearance including measurement error, and delivers an interactive 3D room, a floor plan and a shopping list, then helps with style, lighting and curtains. Use this whenever someone is moving, planning a room layout, asking "will this desk/bed/wardrobe/sofa fit", sharing a room-tour video or room photos with furniture in mind, or wants a room modelled in 3D, even if they never say "Bodyjulja". Also for Korean requests such as 가구 배치, 인테리어, 방 꾸미기, 방 구조, 이사 갈 집, 이거 들어갈까, 방 3D. Not for moodboards or interior images without a real room.
+metadata:
+  version: "0.4.0"
 ---
 
 # Bodyjulja

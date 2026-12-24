@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import roomspec
+import version
 
 CELL = 25.0          # grid for the walking-path check, so path widths are good to about this much
 ROUNDING = 1e-6      # mm; things that touch exactly still touch after floating-point arithmetic
@@ -813,6 +814,7 @@ def report_json(spec, res):
 
 def main():
     p = argparse.ArgumentParser(description="Check a furniture layout against a room, including measurement error.")
+    version.flag(p)
     p.add_argument("--room", required=True, help="room.json")
     p.add_argument("--out", default="out", help="output folder")
     p.add_argument("--strict", action="store_true", help="exit 1 unless the verdict is 'fits'")

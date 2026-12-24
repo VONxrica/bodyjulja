@@ -1,0 +1,351 @@
+{
+ "title": "Empty bedroom in daylight",
+ "note": "Rendered, not photographed. Sizes in mm, pixels counted from the top left of a 1600 x 1200 picture.",
+ "person": {
+  "height_mm": 1680,
+  "footwear_mm": 20
+ },
+ "room": {
+  "width": 2900.0,
+  "depth": 3600.0,
+  "height": 2350.0
+ },
+ "skirting": 12.0,
+ "doors": [
+  {
+   "wall": "right",
+   "hinge": 3300,
+   "latch": 2500,
+   "height": 2080,
+   "opens": "in",
+   "source": "measured"
+  }
+ ],
+ "windows": [
+  {
+   "wall": "far",
+   "from": 850,
+   "width": 1300,
+   "sill": 950,
+   "height": 1200,
+   "source": "measured"
+  }
+ ],
+ "fixtures": [
+  {
+   "wall": "right",
+   "at": 2380,
+   "z": 1200,
+   "kind": "switch"
+  }
+ ],
+ "furniture": [],
+ "photos": {
+  "photo-1": {
+   "about": "the person near the window wall",
+   "camera": {
+    "at": [
+     1050,
+     160,
+     1470
+    ],
+    "yaw": -8,
+    "pitch": 4,
+    "roll": 0.8,
+    "lens": 26
+   },
+   "points": {
+    "floor corner far-left": {
+     "px": [
+      287.4,
+      1035.3
+     ],
+     "mm": [
+      12,
+      3588,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the far-left corner"
+    },
+    "ceiling corner far-left": {
+     "px": [
+      246.0,
+      207.6
+     ],
+     "mm": [
+      0,
+      3600,
+      2350
+     ],
+     "how": "where the two walls meet the ceiling in the far-left corner"
+    },
+    "ceiling corner far-right": {
+     "px": [
+      1231.3,
+      229.4
+     ],
+     "mm": [
+      2900,
+      3600,
+      2350
+     ],
+     "how": "where the two walls meet the ceiling in the far-right corner"
+    },
+    "person feet": {
+     "px": [
+      1015.1,
+      1049.3
+     ],
+     "mm": [
+      2050,
+      3150,
+      0
+     ],
+     "how": "the floor midway between the person's shoes"
+    },
+    "person head": {
+     "px": [
+      1014.5,
+      429.6
+     ],
+     "mm": [
+      2050,
+      3150,
+      1700
+     ],
+     "how": "the very top of the person's hair"
+    },
+    "window 1 bottom left": {
+     "px": [
+      573.0,
+      699.2
+     ],
+     "mm": [
+      850,
+      3600,
+      950
+     ],
+     "how": "the bottom left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    },
+    "window 1 top left": {
+     "px": [
+      561.4,
+      285.5
+     ],
+     "mm": [
+      850,
+      3600,
+      2150
+     ],
+     "how": "the top left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    },
+    "window 1 top right": {
+     "px": [
+      998.3,
+      291.5
+     ],
+     "mm": [
+      2150,
+      3600,
+      2150
+     ],
+     "how": "the top right corner of the window opening in the far wall, right as seen from inside the room facing that wall"
+    },
+    "door 1 bottom latch side": {
+     "px": [
+      1460.9,
+      1147.9
+     ],
+     "mm": [
+      2900,
+      2500,
+      0
+     ],
+     "how": "the bottom corner of the door opening on the latch side (right wall)"
+    },
+    "door 1 top latch side": {
+     "px": [
+      1485.6,
+      229.7
+     ],
+     "mm": [
+      2900,
+      2500,
+      2080
+     ],
+     "how": "the top corner of the door opening on the latch side (right wall)"
+    }
+   },
+   "hidden": [
+    "floor corner far-right",
+    "window 1 bottom right"
+   ]
+  },
+  "photo-2": {
+   "about": "the whole left wall, from the right near corner",
+   "camera": {
+    "at": [
+     2760,
+     150,
+     1500
+    ],
+    "yaw": 60,
+    "pitch": 8,
+    "roll": -1.0,
+    "lens": 26
+   },
+   "points": {
+    "floor corner near-left": {
+     "px": [
+      95.8,
+      1127.3
+     ],
+     "mm": [
+      12,
+      12,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the near-left corner"
+    },
+    "floor corner far-left": {
+     "px": [
+      1226.6,
+      855.0
+     ],
+     "mm": [
+      12,
+      3588,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the far-left corner"
+    },
+    "ceiling corner far-left": {
+     "px": [
+      1273.3,
+      195.5
+     ],
+     "mm": [
+      0,
+      3600,
+      2350
+     ],
+     "how": "where the two walls meet the ceiling in the far-left corner"
+    },
+    "window 1 bottom left": {
+     "px": [
+      1482.0,
+      636.9
+     ],
+     "mm": [
+      850,
+      3600,
+      950
+     ],
+     "how": "the bottom left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    },
+    "window 1 top left": {
+     "px": [
+      1524.3,
+      217.7
+     ],
+     "mm": [
+      850,
+      3600,
+      2150
+     ],
+     "how": "the top left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    }
+   },
+   "hidden": []
+  },
+  "photo-3": {
+   "about": "the right wall with the door, from the far left corner",
+   "camera": {
+    "at": [
+     160,
+     3440,
+     1480
+    ],
+    "yaw": 240,
+    "pitch": 7,
+    "roll": 0.6,
+    "lens": 26
+   },
+   "points": {
+    "floor corner near-right": {
+     "px": [
+      1243.2,
+      861.3
+     ],
+     "mm": [
+      2888,
+      12,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the near-right corner"
+    },
+    "ceiling corner near-right": {
+     "px": [
+      1267.5,
+      197.0
+     ],
+     "mm": [
+      2900,
+      0,
+      2350
+     ],
+     "how": "where the two walls meet the ceiling in the near-right corner"
+    },
+    "floor corner far-right": {
+     "px": [
+      104.6,
+      1167.7
+     ],
+     "mm": [
+      2888,
+      3588,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the far-right corner"
+    },
+    "window 1 bottom right": {
+     "px": [
+      32.0,
+      829.8
+     ],
+     "mm": [
+      2150,
+      3600,
+      950
+     ],
+     "how": "the bottom right corner of the window opening in the far wall, right as seen from inside the room facing that wall"
+    },
+    "door 1 bottom latch side": {
+     "px": [
+      592.0,
+      1034.2
+     ],
+     "mm": [
+      2900,
+      2500,
+      0
+     ],
+     "how": "the bottom corner of the door opening on the latch side (right wall)"
+    },
+    "door 1 top latch side": {
+     "px": [
+      563.7,
+      206.5
+     ],
+     "mm": [
+      2900,
+      2500,
+      2080
+     ],
+     "how": "the top corner of the door opening on the latch side (right wall)"
+    }
+   },
+   "hidden": []
+  }
+ }
+}

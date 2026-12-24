@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import roomspec
 import validate_fit as fit
+import version
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "assets" / "viewer.html"
 W = {"en": {"items": "Furniture", "now": "Now", "breaks": "Too small for", "breaks_max": "Too large for", "breaks_off": "Too far off for", "view3d": "3D", "viewTop": "From above", "viewDoor": "From the door", "door": "Door", "zones": "Space needed to use it",
@@ -121,6 +122,7 @@ def clip(L, r):
 
 def main():
     p = argparse.ArgumentParser(description="Build a self-contained interactive 3D viewer from room.json.")
+    version.flag(p)
     p.add_argument("--room", required=True, help="room.json")
     p.add_argument("--out", default="out", help="output folder")
     p.add_argument("--photo", action="append", default=[], metavar="LABEL=FILE", help="add a render as a tab; repeatable")

@@ -1,0 +1,102 @@
+{
+ "shots": [
+  {
+   "name": "photo1",
+   "image": [1600, 1200],
+   "horizon": {
+    "lines": [
+     [[24, 144], [447, 321]],
+     [[352, 887], [466, 843]]
+    ]
+   },
+   "vertical": [[466, 843], [447, 321]],
+   "reference": {
+    "base": [690, 900],
+    "top": [683, 477],
+    "mm": 1620,
+    "footwear_mm": [8, 12]
+   },
+   "heights": {
+    "ceiling": {
+     "base": [466, 843],
+     "top": [447, 321]
+    },
+    "door_height": {
+     "base": [1493, 931],
+     "top": [1497, 306]
+    }
+   },
+   "floor_spans": {
+    "leaf_from_far": [[1214, 861], [1214, 924]],
+    "leaf_width": [[1214, 924], [1493, 931]]
+   },
+   "on_wall": {
+    "far_window": {
+     "floor_line": [[466, 843], [1214, 861]],
+     "points": [[587, 779], [1126, 321]],
+     "corner": [466, 843]
+    }
+   },
+   "_note": "far-right top corner is hidden behind the open door leaf, so no width is taken from this view",
+   "photo": "photo-1.jpg"
+  },
+  {
+   "name": "photo2",
+   "image": [1600, 1200],
+   "horizon": {
+    "lines": [
+     [[55, 92], [1292, 258]],
+     [[105, 927], [1287, 746]]
+    ]
+   },
+   "vertical": [[1279, 746], [1308, 258]],
+   "reference": {
+    "base": [1279, 746],
+    "top": [1308, 258],
+    "mm": "ceiling"
+   },
+   "ceiling_spans": {
+    "depth": [[55, 92], [1308, 258]]
+   },
+   "floor_spans": {
+    "depth": [[105, 927], [1279, 746]]
+   },
+   "on_wall": {
+    "left_window": {
+     "floor_line": [[105, 927], [1287, 746]],
+     "points": [[783, 592], [1027, 313]],
+     "corner": [105, 927]
+    }
+   },
+   "photo": "photo-2.jpg"
+  },
+  {
+   "name": "photo3",
+   "image": [1600, 1200],
+   "horizon": {
+    "lines": [
+     [[5, 172], [440, 276]],
+     [[5, 900], [452, 748]]
+    ]
+   },
+   "vertical": [[452, 748], [440, 276]],
+   "reference": {
+    "base": [452, 748],
+    "top": [440, 276],
+    "mm": "ceiling"
+   },
+   "ceiling_spans": {
+    "width": [[440, 276], [1313, 213]]
+   },
+   "photo": "photo-3.jpg"
+  }
+ ],
+ "sums": {
+  "door.hinge": [
+   [
+    "depth",
+    "-leaf_from_far"
+   ]
+  ]
+ }
+}

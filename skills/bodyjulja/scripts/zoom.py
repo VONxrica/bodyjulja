@@ -14,11 +14,14 @@ import argparse
 import subprocess
 import sys
 
+import version
+
 TILE = 480
 
 
 def main():
     p = argparse.ArgumentParser(description="Magnify spots in a frame to read pixel coordinates.")
+    version.flag(p)
     p.add_argument("image")
     p.add_argument("--at", action="append", required=True, metavar="X,Y")
     p.add_argument("--radius", type=int, default=30, help="pixels shown on each side (default 30)")

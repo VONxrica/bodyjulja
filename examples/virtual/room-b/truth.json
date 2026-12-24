@@ -1,0 +1,355 @@
+{
+ "title": "Furnished bedroom, lamp on",
+ "note": "Rendered, not photographed. Sizes in mm, pixels counted from the top left of a 1600 x 1200 picture.",
+ "person": {
+  "height_mm": 1750,
+  "footwear_mm": 25
+ },
+ "room": {
+  "width": 3400.0,
+  "depth": 4200.0,
+  "height": 2400.0
+ },
+ "skirting": 12.0,
+ "doors": [
+  {
+   "wall": "left",
+   "hinge": 2350,
+   "latch": 1500,
+   "height": 2050,
+   "opens": "in",
+   "source": "measured"
+  }
+ ],
+ "windows": [
+  {
+   "wall": "far",
+   "from": 1000,
+   "width": 1400,
+   "sill": 900,
+   "height": 1300,
+   "source": "measured"
+  }
+ ],
+ "fixtures": [
+  {
+   "wall": "left",
+   "at": 1380,
+   "z": 1180,
+   "kind": "switch"
+  }
+ ],
+ "furniture": [
+  {
+   "id": "old-wardrobe",
+   "name": "Wardrobe",
+   "category": "wardrobe",
+   "size": [
+    1000,
+    600,
+    2000
+   ],
+   "place": {
+    "right": 0,
+    "far": 40
+   },
+   "facing": "left",
+   "source": "measured",
+   "owned": true
+  },
+  {
+   "id": "old-drawers",
+   "name": "Chest of drawers",
+   "category": "other",
+   "size": [
+    800,
+    450,
+    850
+   ],
+   "place": {
+    "left": 30,
+    "near": 300
+   },
+   "facing": "right",
+   "source": "measured",
+   "owned": true
+  }
+ ],
+ "photos": {
+  "photo-1": {
+   "about": "the person in front of the window",
+   "camera": {
+    "at": [
+     1400,
+     250,
+     1440
+    ],
+    "yaw": -5,
+    "pitch": 5,
+    "roll": -1.1,
+    "lens": 24
+   },
+   "points": {
+    "ceiling corner far-right": {
+     "px": [
+      1242.9,
+      259.0
+     ],
+     "mm": [
+      3400,
+      4200,
+      2400
+     ],
+     "how": "where the two walls meet the ceiling in the far-right corner"
+    },
+    "person feet": {
+     "px": [
+      793.6,
+      950.2
+     ],
+     "mm": [
+      1700,
+      3600,
+      0
+     ],
+     "how": "the floor midway between the person's shoes"
+    },
+    "person head": {
+     "px": [
+      804.3,
+      398.7
+     ],
+     "mm": [
+      1700,
+      3600,
+      1775
+     ],
+     "how": "the very top of the person's hair"
+    },
+    "window 1 bottom left": {
+     "px": [
+      595.7,
+      649.9
+     ],
+     "mm": [
+      1000,
+      4200,
+      900
+     ],
+     "how": "the bottom left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    },
+    "window 1 top left": {
+     "px": [
+      596.6,
+      289.6
+     ],
+     "mm": [
+      1000,
+      4200,
+      2200
+     ],
+     "how": "the top left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    },
+    "window 1 bottom right": {
+     "px": [
+      968.7,
+      652.5
+     ],
+     "mm": [
+      2400,
+      4200,
+      900
+     ],
+     "how": "the bottom right corner of the window opening in the far wall, right as seen from inside the room facing that wall"
+    },
+    "window 1 top right": {
+     "px": [
+      980.3,
+      303.7
+     ],
+     "mm": [
+      2400,
+      4200,
+      2200
+     ],
+     "how": "the top right corner of the window opening in the far wall, right as seen from inside the room facing that wall"
+    }
+   },
+   "hidden": [
+    "floor corner far-left",
+    "ceiling corner far-left",
+    "floor corner far-right"
+   ]
+  },
+  "photo-2": {
+   "about": "the whole left wall with the door, from the right near corner",
+   "camera": {
+    "at": [
+     3250,
+     150,
+     1520
+    ],
+    "yaw": 62,
+    "pitch": 8,
+    "roll": 0.9,
+    "lens": 24
+   },
+   "points": {
+    "floor corner near-left": {
+     "px": [
+      221.3,
+      1008.4
+     ],
+     "mm": [
+      12,
+      12,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the near-left corner"
+    },
+    "ceiling corner near-left": {
+     "px": [
+      127.8,
+      103.4
+     ],
+     "mm": [
+      0,
+      0,
+      2400
+     ],
+     "how": "where the two walls meet the ceiling in the near-left corner"
+    },
+    "floor corner far-left": {
+     "px": [
+      1248.9,
+      776.1
+     ],
+     "mm": [
+      12,
+      4188,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the far-left corner"
+    },
+    "ceiling corner far-left": {
+     "px": [
+      1272.4,
+      236.4
+     ],
+     "mm": [
+      0,
+      4200,
+      2400
+     ],
+     "how": "where the two walls meet the ceiling in the far-left corner"
+    },
+    "window 1 bottom left": {
+     "px": [
+      1486.3,
+      609.1
+     ],
+     "mm": [
+      1000,
+      4200,
+      900
+     ],
+     "how": "the bottom left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    },
+    "window 1 top left": {
+     "px": [
+      1513.6,
+      243.4
+     ],
+     "mm": [
+      1000,
+      4200,
+      2200
+     ],
+     "how": "the top left corner of the window opening in the far wall, left as seen from inside the room facing that wall"
+    },
+    "door 1 bottom latch side": {
+     "px": [
+      710.2,
+      896.3
+     ],
+     "mm": [
+      0,
+      1500,
+      0
+     ],
+     "how": "the bottom corner of the door opening on the latch side (left wall)"
+    },
+    "door 1 top latch side": {
+     "px": [
+      692.6,
+      283.7
+     ],
+     "mm": [
+      0,
+      1500,
+      2050
+     ],
+     "how": "the top corner of the door opening on the latch side (left wall)"
+    }
+   },
+   "hidden": []
+  },
+  "photo-3": {
+   "about": "the whole near wall, from beside the wardrobe",
+   "camera": {
+    "at": [
+     2300,
+     4000,
+     1500
+    ],
+    "yaw": 172,
+    "pitch": 7,
+    "roll": -0.5,
+    "lens": 24
+   },
+   "points": {
+    "ceiling corner near-left": {
+     "px": [
+      1245.2,
+      239.4
+     ],
+     "mm": [
+      0,
+      0,
+      2400
+     ],
+     "how": "where the two walls meet the ceiling in the near-left corner"
+    },
+    "floor corner near-right": {
+     "px": [
+      355.7,
+      873.2
+     ],
+     "mm": [
+      3388,
+      12,
+      0
+     ],
+     "how": "where the two skirting boards meet the floor in the near-right corner"
+    },
+    "ceiling corner near-right": {
+     "px": [
+      323.7,
+      201.2
+     ],
+     "mm": [
+      3400,
+      0,
+      2400
+     ],
+     "how": "where the two walls meet the ceiling in the near-right corner"
+    }
+   },
+   "hidden": [
+    "floor corner near-left",
+    "door 1 bottom latch side",
+    "door 1 top latch side"
+   ]
+  }
+ }
+}

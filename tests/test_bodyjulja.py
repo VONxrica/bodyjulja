@@ -16,6 +16,7 @@ import make_case
 import render_floorplan
 import roomspec
 import validate_fit as fit
+import version
 
 STEPS = ("1-first-try", "2-turned-bed", "3-after-tape")
 
@@ -115,6 +116,27 @@ class Walkthrough(unittest.TestCase):
             share = make_case.grade(32, 150, rows)
         for name in rows:
             self.assertGreaterEqual(share[name], 0.9, name)  # the full table, 400 pairs per row, is in docs/how-it-works.md
+
+    def test_the_mathematics_page_quotes_the_code(self):
+        import re
+        shot = json.loads((ROOT / "examples/jiwoo/shots.json").read_text(encoding="utf-8"))["shots"][0]
+        focal = calibrate.lens(shot)[0]
+        cam = calibrate.Camera(shot["image"], focal, shot["horizon"], shot["vertical"], 0.0)
+        ref, wall = shot["reference"], shot["heights"]["ceiling"]
+        person, ceiling = cam.height_above(ref["base"], ref["top"]), cam.height_above(wall["base"], wall["top"])
+        v, k = calibrate.intersect(*shot["horizon"]["lines"]), 1740 / person
+        ratio = 2330 - make_case.pixel_ratio(self.shots)
+        scripts = {"calibrate": calibrate, "validate_fit": fit, "check_points": check_points}
+        for page in ("docs/math.md", "docs/math.ko.md"):
+            text = (ROOT / page).read_text(encoding="utf-8")
+            for part in (f"f={focal:.1f}", f"v=({v[0]:.1f},\\;{v[1]:.1f})", f"{person:.4f}", f"k={k:.1f}", f"{ceiling:.4f}\\times{k:.1f}={ceiling * k:.0f}",
+                         "u=(" + ",\\,".join(f"{x:.3f}" for x in cam.up) + ")"):
+                self.assertIn(part, text, page)
+            self.assertRegex(text, rf"{ratio:.0f} ?mm")
+            rows = re.findall(r"^\| `(\w+)\.(\w+)` \| ([\d.]+) \|", text, re.M)
+            self.assertGreaterEqual(len(rows), 10)
+            for module, name, value in rows:
+                self.assertEqual(getattr(scripts[module], name), float(value), name)
 
     def test_the_plans_are_current(self):
         for i, s in enumerate(STEPS):
@@ -790,6 +812,54 @@ class Calibration(unittest.TestCase):
         s["floor_spans"]["width"][0] = [10, 10]
         with self.assertRaises(calibrate.ShotError):
             calibrate.calibrate({"shots": [s]}, runs=20)
+
+
+class Version(unittest.TestCase):
+    def test_the_same_version_everywhere(self):
+        import re
+        skill, log = ((ROOT / f).read_text(encoding="utf-8") for f in ("skills/bodyjulja/SKILL.md", "CHANGELOG.md"))
+        self.assertEqual(re.search(r'^  version: "(.+)"$', skill, re.M).group(1), version.VERSION)
+        self.assertEqual(re.search(r"^## v(\S+)", log, re.M).group(1), version.VERSION)
+
+    def test_every_script_states_it(self):
+        import subprocess
+        for f in sorted((ROOT / "skills/bodyjulja/scripts").glob("*.py")):
+            if "argparse.ArgumentParser" in f.read_text(encoding="utf-8") and f.stem != "blender_scene":
+                said = subprocess.run([sys.executable, str(f), "--version"], capture_output=True, text=True).stdout
+                self.assertEqual(said.strip(), f"Bodyjulja {version.VERSION}", f.name)
+
+
+class VirtualRooms(unittest.TestCase):
+    """Points an agent picked in rendered photos of rooms whose size is known."""
+
+    def test_the_true_size_is_inside_the_plus_minus(self):
+        for room in "abc":
+            folder = ROOT / f"examples/virtual/room-{room}"
+            truth = json.loads((folder / "truth.json").read_text(encoding="utf-8"))["room"]
+            got = calibrate.calibrate(json.loads((folder / "shots.json").read_text(encoding="utf-8")), runs=400, base=folder)
+            for name, key in (("ceiling", "height"), ("width", "width"), ("depth", "depth")):
+                self.assertLessEqual(abs(got[name][0] - truth[key]), got[name][1], (room, name))
+
+    def test_a_wrong_point_is_found_in_the_photo(self):
+        import contextlib, io, shutil, tempfile
+        from unittest import mock
+        if not shutil.which("ffmpeg"):
+            self.skipTest("needs ffmpeg")
+        folder = ROOT / "examples/virtual/room-b"
+        doc = json.loads((folder / "shots.json").read_text(encoding="utf-8"))
+        for s in doc["shots"]:
+            s["photo"] = str(folder / s["photo"])
+
+        def said():
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as out:
+                (Path(d) / "shots.json").write_text(json.dumps(doc), encoding="utf-8")
+                with mock.patch.object(sys, "argv", ["check_points.py", f"{d}/shots.json", "--out", f"{d}/check"]):
+                    check_points.main()
+                self.assertEqual(len(list(Path(d, "check").glob("*.png"))), 3)
+            return out.getvalue()
+        self.assertNotIn("!", said())
+        doc["shots"][2]["horizon"]["lines"][0] = [[160, 126], [322, 201]]  # what the agent picked at first
+        self.assertIn("! horizon.lines [160, 126]", said())
 
 
 class Outputs(unittest.TestCase):

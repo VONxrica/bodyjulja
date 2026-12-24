@@ -11,6 +11,7 @@ from xml.sax.saxutils import escape
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import roomspec
 import validate_fit as fit
+import version
 
 FILL = {"bed": "#DFE6EE", "desk": "#EBDCC3", "table": "#EBDCC3", "wardrobe": "#E7E9EA", "shelf": "#EBDCC3", "chair": "#D3DAE0",
         "sofa": "#DCE3DA", "pc": "#3B444C", "monitor": "#3B444C"}
@@ -182,6 +183,7 @@ def render(spec, res):
 
 def main():
     p = argparse.ArgumentParser(description="Draw a to-scale SVG floor plan from room.json.")
+    version.flag(p)
     p.add_argument("--room", required=True, help="room.json")
     p.add_argument("--out", default="out", help="output folder")
     a = p.parse_args()

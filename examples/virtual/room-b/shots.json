@@ -1,0 +1,123 @@
+{
+ "shots": [
+  {
+   "name": "photo 1: person at window wall",
+   "photo": "photo-1.jpg",
+   "image": [1600, 1200],
+   "horizon": {
+    "lines": [
+     [[1242, 258], [1330, 218]],
+     [[1372, 1000], [1450, 1066]]
+    ]
+   },
+   "vertical": [[420, 1185], [407, 167]],
+   "reference": {
+    "top": [803, 399],
+    "base": [795, 961],
+    "mm": 1750,
+    "footwear_mm": [20, 30]
+   },
+   "heights": {
+    "ceiling": {
+     "base": [440, 890],
+     "top": [431, 226]
+    },
+    "wardrobe_h": {
+     "base": [1184, 1001],
+     "top": [1220, 313]
+    }
+   },
+   "floor_spans": {
+    "wardrobe_depth": [[1184, 1001], [1370, 1001]],
+    "wardrobe_len": [[1068, 881], [1184, 1001]]
+   },
+   "on_wall": {
+    "window": {
+     "floor_line": [[440, 890], [1060, 884]],
+     "points": [[598, 651], [971, 291]]
+    }
+   }
+  },
+  {
+   "name": "photo 2: left wall with door",
+   "photo": "photo-2.jpg",
+   "image": [1600, 1200],
+   "horizon": {
+    "lines": [
+     [[700, 168], [1000, 204]],
+     [[217, 1001], [1165, 788]]
+    ]
+   },
+   "vertical": [[1250, 778], [1269, 238]],
+   "reference": {
+    "base": [1250, 778],
+    "top": [1269, 238],
+    "mm": "ceiling"
+   },
+   "floor_spans": {
+    "depth": [[217, 1001], [1250, 778]],
+    "cab_len2": [[345, 1058], [640, 985]]
+   },
+   "ceiling_spans": {
+    "depth": [[127, 104], [1269, 238]]
+   },
+   "on_wall": {
+    "door": {
+     "floor_line": [[217, 1001], [1250, 778]],
+     "corner": [217, 1001],
+     "points": [[710, 886], [904, 297]]
+    },
+    "door_latch": {
+     "floor_line": [[217, 1001], [1250, 778]],
+     "corner": [217, 1001],
+     "points": [[710, 886], [710, 886]]
+    },
+    "door_hinge": {
+     "floor_line": [[217, 1001], [1250, 778]],
+     "corner": [217, 1001],
+     "points": [[900, 853], [900, 853]]
+    },
+    "switch": {
+     "floor_line": [[217, 1001], [1250, 778]],
+     "corner": [217, 1001],
+     "points": [[664, 559], [664, 559]]
+    },
+    "win2": {
+     "floor_line": [[1250, 778], [1596, 865]],
+     "corner": [1250, 778],
+     "points": [[1489, 609], [1489, 609]]
+    }
+   }
+  },
+  {
+   "name": "photo 3: looking back at the near wall",
+   "photo": "photo-3.jpg",
+   "image": [1600, 1200],
+   "horizon": {
+    "lines": [
+     [[182, 79], [322, 201]],
+     [[352, 872], [110, 1190]]
+    ]
+   },
+   "vertical": [[352, 872], [322, 201]],
+   "reference": {
+    "base": [352, 872],
+    "top": [322, 201],
+    "mm": "ceiling"
+   },
+   "ceiling_spans": {
+    "width": [[322, 201], [1243, 239]]
+   },
+   "heights": {
+    "cab_h": {
+     "base": [1250, 962],
+     "top": [1266, 693]
+    }
+   },
+   "floor_spans": {
+    "cab_depth": [[1247, 962], [1385, 953]],
+    "cab_len": [[1135, 861], [1247, 962]]
+   }
+  }
+ ]
+}

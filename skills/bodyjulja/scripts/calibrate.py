@@ -19,6 +19,8 @@ import random
 import sys
 from pathlib import Path
 
+import version
+
 RUNS = 1500
 COVER = 0.95             # share of the simulated runs each ± has to contain
 EDGE = 50.0  # mm; things on a wall have a frame, and agents who picked the wrong side of it were off by up to its width
@@ -320,6 +322,7 @@ def focal_35(t):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    version.flag(p)
     p.add_argument("shots", help="JSON file with picked points (see references/calibration.md)")
     p.add_argument("--json", action="store_true", help="print room.json-ready values")
     a = p.parse_args()

@@ -15,6 +15,8 @@ import pathlib
 import subprocess
 import sys
 
+import version
+
 RED, ORANGE, BLUE, GREEN, PINK, YELLOW, CYAN = (255, 30, 30), (255, 140, 0), (30, 90, 255), (0, 170, 60), (230, 0, 200), (240, 210, 0), (0, 200, 220)
 AROUND, STEP = 80, 4  # px in a 1,600 px picture: how far either end is moved when looking for a clearer edge, and in what steps
 TILTED = 16           # px: a clearer line that is merely shifted is usually the other side of a skirting or frame, so it is left alone
@@ -93,6 +95,7 @@ def draw(pixels, width, height, a, b, colour, whole, thick):
 
 def main():
     p = argparse.ArgumentParser(description="Draw the picked points and lines over the photos.")
+    version.flag(p)
     p.add_argument("shots")
     p.add_argument("--photo", action="append", default=[], help="the pictures in the order of the shots, for shots that do not name one")
     p.add_argument("--out", default="check", help="folder for the pictures (default: check)")

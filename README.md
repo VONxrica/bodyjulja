@@ -92,7 +92,7 @@ Jiwoo and their room are invented, so we know the room's true size and can check
 
 **4. The tape settles it.** The true depth is 3,240 mm. The photos were 7 cm too optimistic, inside the stated ±, and it was the first length Bodyjulja asked Jiwoo to measure.
 
-**[The full walkthrough](docs/how-it-works.md)** has the arithmetic, where the ± comes from, and how often the ± held on simulated photos, condition by condition.
+**[The full walkthrough](docs/how-it-works.md)** has the arithmetic, where the ± comes from, and how often the ± held on simulated photos, condition by condition. **[The mathematics](docs/math.md)** derives every formula and shows why a verdict of "fits" covers every room size inside the ±.
 
 ## Seven stages
 
@@ -119,7 +119,7 @@ No link, no 🔵. A size the agent only remembers counts as an estimate.
 
 ## Know the limits
 
-- **Estimates are estimates.** Jiwoo's photos are simulated; real ones are messier. On real footage of one room, two separate runs agreed to within 6 cm, but that room hasn't been checked with a tape measure yet. Measure before you order.
+- **Estimates are estimates.** Jiwoo's photos are simulated; real ones are messier. In [three rendered rooms](examples/virtual) that agents measured from pictures alone, no "fits" was wrong and 23 of 24 room sizes were inside their ± at the first attempt. The miss was a wrongly picked point, which a new check now points out. Door and window sizes were less reliable. On real footage of one room, two separate runs agreed to within 6 cm, but that room hasn't been checked with a tape measure yet. Measure before you order.
 - **Colour and mood are suggestions.** The scripts check size and space. The agent proposes a style, and you choose.
 - **Rooms are treated as rectangles.** Alcoves and columns can be added as blocks.
 - **Delivery isn't checked by the scripts.** Think of stairs, lifts and the door the wardrobe has to come through.
