@@ -3,17 +3,21 @@
 
 A line that was picked along an edge is drawn across the whole picture. If it leaves its
 edge anywhere, one of its two points is wrong, and every length from that shot with it.
-Needs ffmpeg.
+The script also looks for a clearer edge next to each of these lines and names the lines
+that seem to miss it. Needs ffmpeg.
 
     python3 check_points.py shots.json --out check
 """
 import argparse
 import json
+import math
 import pathlib
 import subprocess
 import sys
 
-RED, ORANGE, BLUE, GREEN, PINK, YELLOW = (255, 30, 30), (255, 140, 0), (30, 90, 255), (0, 170, 60), (230, 0, 200), (240, 210, 0)
+RED, ORANGE, BLUE, GREEN, PINK, YELLOW, CYAN = (255, 30, 30), (255, 140, 0), (30, 90, 255), (0, 170, 60), (230, 0, 200), (240, 210, 0), (0, 200, 220)
+AROUND, STEP = 80, 4  # px in a 1,600 px picture: how far either end is moved when looking for a clearer edge, and in what steps
+TILTED = 16           # px: a clearer line that is merely shifted is usually the other side of a skirting or frame, so it is left alone
 
 
 def marks(shot):
@@ -32,6 +36,38 @@ def marks(shot):
         out.append((f"on_wall.{n}.floor_line", YELLOW, *w["floor_line"], True))
         out.append((f"on_wall.{n}.points", PINK, [x0, y0], [x1, y1], False))
     return out
+
+
+def contrast(gray, width, height, a, b, side):
+    """How steadily one side of a line is brighter than the other: about 0 for bare wall, up to 6 along a clean edge."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    size = math.hypot(dx, dy)
+    ux, uy, total, seen = -dy / size * side, dx / size * side, 0, 0
+    for i in range(40):
+        t = 0.05 + 0.9 * i / 39
+        x, y = a[0] + dx * t, a[1] + dy * t
+        x0, y0, x1, y1 = int(x + ux + .5), int(y + uy + .5), int(x - ux + .5), int(y - uy + .5)
+        if min(x0, x1, y0, y1) >= 0 and max(x0, x1) < width and max(y0, y1) < height:
+            total += max(-6, min(6, gray[y0 * width + x0] - gray[y1 * width + x1]))  # capped, so that one dark object does not decide
+            seen += 1
+    return abs(total) / seen if seen >= 20 else 0.0
+
+
+def clearer(gray, width, height, a, b):
+    """The two points of a clearly better edge that runs at another angle close to this line, or None."""
+    unit = max(width, height) / 1600
+    size = math.hypot(b[0] - a[0], b[1] - a[1])
+    if size < 60 * unit:
+        return None
+    ux, uy = -(b[1] - a[1]) / size, (b[0] - a[0]) / size
+    moved = lambda p, k: (p[0] + ux * k * unit, p[1] + uy * k * unit)
+    score = lambda i, j: contrast(gray, width, height, moved(a, i), moved(b, j), 4 * unit)
+    mine = max(score(i, j) for i in (-4, 0, 4) for j in (-4, 0, 4))
+    steps = range(-AROUND, AROUND + 1, STEP)
+    best, i, j = max((score(i, j) * (1 - 0.3 * max(abs(i), abs(j)) / AROUND), i, j) for i in steps for j in steps)
+    if best < 1.5 or mine > 0.75 * best or abs(i - j) <= TILTED:
+        return None
+    return [[round(v) for v in moved(p, k)] for p, k in ((a, i), (b, j))]
 
 
 def draw(pixels, width, height, a, b, colour, whole, thick):
@@ -82,15 +118,21 @@ def main():
             sys.exit("check_points: ffmpeg not found")
         except subprocess.CalledProcessError:
             sys.exit(f"check_points: cannot read {photo}")
-        pixels, thick = bytearray(raw), 1 + 2 * (max(width, height) // 1600)
+        gray = [(raw[k] + 2 * raw[k + 1] + raw[k + 2]) // 4 for k in range(0, 3 * width * height, 3)]
+        pixels, thick, doubts = bytearray(raw), 1 + 2 * (max(width, height) // 1600), []
         try:
-            for _, colour, p0, p1, whole in marks(shot):
+            for what, colour, p0, p1, whole in marks(shot):
                 draw(pixels, width, height, p0, p1, colour, whole, thick)
+                better = clearer(gray, width, height, p0, p1) if whole else None
+                if better:
+                    draw(pixels, width, height, *better, CYAN, False, thick)
+                    doubts.append(f"  ! {what} {p0} to {p1} does not follow the clearest edge there; {better[0]} to {better[1]} (cyan) fits better. Zoom in on both ends.")
         except (KeyError, TypeError, ValueError) as e:
             sys.exit(f"check_points: {name}: a point is missing or not [x, y] ({e})")
         target = out / f"check-{i}.png"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{width}x{height}", "-i", "-", str(target)], input=bytes(pixels), check=True)
         print(f"{name} → {target}")
+        print("\n".join(dict.fromkeys(doubts)) or "  every line follows an edge")
     print("red, orange: horizon lines · blue: vertical · yellow: floor lines (all drawn across the picture) · green: heights · pink: spans and points")
 
 

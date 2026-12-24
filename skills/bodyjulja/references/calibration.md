@@ -66,7 +66,7 @@ The ± covers points that are a few pixels off. It cannot cover a point on the w
 python3 $BJ/scripts/check_points.py shots.json --out check
 ```
 
-Red, orange, blue and yellow lines run across the whole picture. Follow each one from end to end: where the edge it belongs to is visible, the line has to lie on it. A line that leaves its edge has a wrong point, and all lengths from that shot are wrong with it. Straight lines that bend away evenly at the borders of the picture mean lens distortion, not a wrong point. Correct, run again, and only then use the lengths.
+Red, orange, blue and yellow lines run across the whole picture. Follow each one from end to end: where the edge it belongs to is visible, the line has to lie on it. A line that leaves its edge has a wrong point, and all lengths from that shot are wrong with it. The script also looks for a clearer edge beside each line and prints a `!` with its end points when it finds one; it is right more often than a glance at the picture, so zoom in on both ends (`--boost`) before you keep your own point. No `!` is not a proof: faint edges and points that are not part of a line are not judged. Straight lines that bend away evenly at the borders of the picture mean lens distortion, not a wrong point. Correct, run again, and only then use the lengths.
 
 ## More than one view
 

@@ -52,7 +52,7 @@ python3 $BJ/scripts/check_points.py shots.json --out check   # draws the points 
 python3 $BJ/scripts/calibrate.py shots.json
 ```
 
-Open every picture in `check/` and follow each line along its edge before you use a number. One point on the wrong edge spoils a whole shot, and the ± does not cover it.
+Open every picture in `check/`, follow each line along its edge, and settle every `!` before you use a number. One point on the wrong edge spoils a whole shot, and the ± does not cover it.
 
 Lines that start with `!` are warnings (focal length unknown, ultra-wide lens, shots that disagree). Act on them before you use the numbers.
 

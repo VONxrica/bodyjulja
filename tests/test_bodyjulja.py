@@ -776,6 +776,15 @@ class Calibration(unittest.TestCase):
         self.assertEqual({at(2, 1), at(20, 10), at(50, 25)}, {b"\xff\0\0"})  # all along the line, beyond the two points as well
         self.assertEqual(at(50, 5), b"\0\0\0")
 
+    def test_a_line_that_leaves_its_edge_is_named(self):
+        w, h, edge = 400, 300, lambda x: 100 + x / 4  # a wall that is a little darker above a sloping edge
+        gray = [200 if y > edge(x) else 196 for y in range(h) for x in range(w)]
+        self.assertIsNone(check_points.clearer(gray, w, h, [50, edge(50)], [350, edge(350)]))
+        a, b = check_points.clearer(gray, w, h, [50, edge(50) + 15], [350, edge(350)])
+        self.assertLess(abs(a[1] - edge(a[0])), 4)
+        self.assertLess(abs(b[1] - edge(b[0])), 4)
+        self.assertIsNone(check_points.clearer([200] * (w * h), w, h, [50, 100], [350, 150]))  # bare wall: nothing to go by
+
     def test_impossible_points_are_refused(self):
         s = self.shot(0)
         s["floor_spans"]["width"][0] = [10, 10]
