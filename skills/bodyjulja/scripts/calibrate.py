@@ -21,6 +21,8 @@ from pathlib import Path
 
 RUNS = 1500
 COVER = 0.95             # share of the simulated runs each ± has to contain
+EDGE = 50.0  # mm; things on a wall have a frame, and agents who picked the wrong side of it were off by up to its width
+AGAIN = " (ceiling)"  # marks the second of two measurements of one length in one shot
 MIN_RELATIVE_TOL = 0.035  # lens distortion, posture and skirting are not in the simulation
 CLICK = 0.0025           # how far off a picked point is, as a share of the picture's long side
 SENSOR = 34.6            # mm: a 4:3 picture this wide has the diagonal of 35 mm film, which is how phones state focal length
@@ -153,7 +155,7 @@ def solve(shot, known, rng=None):
         if not ceiling:
             raise ShotError("ceiling_spans need a \"ceiling\" height in this shot or an earlier one")
         for name, (a, b) in shot["ceiling_spans"].items():
-            out[name] = k * norm(add(cam.on_plane(j(a), ceiling / k), cam.on_plane(j(b), ceiling / k), -1))
+            out[name + AGAIN if name in out else name] = k * norm(add(cam.on_plane(j(a), ceiling / k), cam.on_plane(j(b), ceiling / k), -1))
     for name, w in shot.get("on_wall", {}).items():
         line = [j(p) for p in w["floor_line"]]
         a, b = (cam.on_wall(line, j(p)) for p in w["points"])
@@ -195,6 +197,8 @@ def calibrate(doc, runs=RUNS, seed=7, base=None):
 
     Returns {name: (mm, tolerance, [(shot name, mm, tolerance), ...])}. `base` is the folder that photo paths are relative to.
     """
+    edgy = {f"{w}.{part}" for shot in doc["shots"] for w in shot.get("on_wall", {}) for part in ("run", "rise", "z", "from")}
+    floor = lambda names, mm: max(MIN_RELATIVE_TOL * abs(mm), EDGE if edgy & set(names) else 0.0)
     rows, notes = {}, []  # rows: name → [(label, mm, tolerance, [value in each run])]
     mid, each = {}, [{} for _ in range(runs)]
     for i, shot in enumerate(doc["shots"]):
@@ -209,7 +213,8 @@ def calibrate(doc, runs=RUNS, seed=7, base=None):
             raise ShotError(f"{label}: {e}")
         equiv, how = here.pop("_focal") * SENSOR / max(shot["image"]), "two walls" if "lines_2" in (shot.get("horizon") or {}) else lens(shot)[2]
         if how != "assumed" and equiv < WIDE:
-            notes.append(f"{label}: this looks like an ultra-wide lens (about {equiv:.0f} mm). Its pictures bend straight edges; use a photo taken at 1x.")
+            notes.append(f"{label}: this looks like an ultra-wide lens (about {equiv:.0f} mm). Its pictures bend straight edges; use a photo taken at 1x." + (
+                " If it was taken at 1x, the edges in lines_2 are too short to tell: re-check them, or leave lines_2 out of this shot." if how == "two walls" else ""))
         elif how == "assumed":
             notes.append(f"{label}: focal length unknown, so a phone's main camera is assumed ({LENS[0]:.0f} mm ± {100 * LENS[1]:.0f}%). "
                          "Naming the photo file (\"photo\") or picking a second wall (\"lines_2\") makes the result tighter.")
@@ -223,27 +228,32 @@ def calibrate(doc, runs=RUNS, seed=7, base=None):
             samples = [t[n] if t else None for t in tries]
             if sum(s is not None for s in samples) < runs * 0.8:
                 raise ShotError(f"{label}: \"{n}\" is too unstable to use; a point sits too close to the horizon")
-            rows.setdefault(n, []).append((label, v, max(spread_of(samples, v), MIN_RELATIVE_TOL * v), samples))
-        for n in here:  # what later shots may use as their ruler
+            name = n.removesuffix(AGAIN)
+            rows.setdefault(name, []).append((label + n[len(name):], v, max(spread_of(samples, v), floor([n], v)), samples))
+        for n in dict.fromkeys(n.removesuffix(AGAIN) for n in here):  # what later shots may use as their ruler
             mid[n], line = fold(rows[n])
             for known, v in zip(each, line):
                 if v is None:
                     known.pop(n, None)
                 else:
                     known[n] = v
+    lows = {}
     for name, routes in doc.get("sums", {}).items():
         for route in routes if isinstance(routes[0], list) else [routes]:
-            missing = [n for n in route if n not in mid]
+            parts = [(n[1:], -1) if n.startswith("-") else (n, 1) for n in route]  # "-name" is taken away
+            missing = [n for n, _ in parts if n not in mid]
             if missing:
                 raise ShotError(f"sums: \"{name}\" uses {', '.join(missing)}, which no shot measures")
-            total = sum(mid[n] for n in route)
-            samples = [sum(known[n] for n in route) if all(n in known for n in route) else None for known in each]
-            rows.setdefault(name, []).append((" + ".join(route), total, max(spread_of(samples, total), MIN_RELATIVE_TOL * total), samples))
+            total = sum(k * mid[n] for n, k in parts)
+            samples = [sum(k * known[n] for n, k in parts) if all(n in known for n, _ in parts) else None for known in each]
+            least = floor([n for n, _ in parts], max([total] + [mid[n] for n, k in parts if k < 0]))
+            lows[name] = max(lows.get(name, 0.0), least)
+            rows.setdefault(name, []).append((" + ".join(route).replace("+ -", "- "), total, max(spread_of(samples, total), least), samples))
     out = Result()
     for n, r in rows.items():
         value, line = fold(r)
         # Never claim to be surer than the shots agree with each other.
-        tol = max(spread_of(line, value), MIN_RELATIVE_TOL * value, max(abs(v - value) for _, v, _, _ in r))
+        tol = max(spread_of(line, value), floor([n], value), lows.get(n, 0.0), max(abs(v - value) for _, v, _, _ in r))
         out[n] = (10 * round(value / 10), 10 * math.ceil(tol / 10), [(l, v, t) for l, v, t, _ in r])
         if len(r) > 1 and max(v for _, v, _, _ in r) - min(v for _, v, _, _ in r) > 2 * min(t for _, _, t, _ in r):
             notes.append(f"{n}: shots disagree ({', '.join(f'{v:.0f}' for _, v, _, _ in r)}); re-check the points before using this")

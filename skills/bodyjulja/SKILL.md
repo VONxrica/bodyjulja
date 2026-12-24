@@ -59,7 +59,7 @@ Do not scale by a plain pixel ratio (wall pixels ÷ person pixels): a person sta
 
 ## 3. Reconstruct
 
-Write `room.json` with the room, doors, windows and fixtures. `references/room-json.md` has the format and a full example. Use the `mm`, `source` and `tol` from calibration. Door, window and switch positions read from footage need a `tol` as well (calibration gives it as `.from`); a plain number there is taken as exact.
+Write `room.json` with the room, doors, windows and fixtures. `references/room-json.md` has the format and a full example. Use the `mm`, `source` and `tol` from calibration. Door, window and switch positions read from footage need a `tol` as well (calibration gives it as `.from`); a plain number there is taken as exact. The same goes for the width and height of a window.
 
 Then draw the empty room and **show it to the user before adding furniture**:
 
@@ -107,13 +107,13 @@ python3 $BJ/scripts/validate_fit.py --room room.json --out out
 | **MEASURE FIRST** | passes on paper, but an estimate could break it | Export, and lead with the lengths to measure |
 | **CONFLICT** | fails with the current numbers | change the layout, then the product; re-run |
 
-For a conflict, first try moving or turning items, then swap the opening type (sliding instead of hinged doors), then go smaller. Loosening `access` values or shrinking a `tol` to make a red line disappear defeats the purpose. If nothing works after a few honest attempts, say that the wish list does not fit and show the closest option.
+For a conflict, first try moving or turning items, then swap the opening type (sliding instead of hinged doors), then go smaller. Loosening `access` values or shrinking a `tol` to make a red line disappear defeats the purpose. **MEASURE FIRST** is worth a second layout too: moving an item a few centimetres often turns it into FITS. If nothing works after a few honest attempts, say that the wish list does not fit and show the closest option.
 
 The scripts assume a rectangular room and do not look at delivery. Check these yourself and mention the ones that matter:
 
 - Will it get in? Front door, lift, stairs, and the room door against the packed size.
 - A tall item that cannot be tipped upright under this ceiling gets a note in the report. Pass it on: it has to be assembled standing.
-- Columns, pipe boxes, sloped ceilings, radiators: add them as `"category": "other", "owned": true` items.
+- Columns, pipe boxes, a missing corner, radiators: add them as `"category": "other", "owned": true` items. Height `"ceiling"` makes one reach the ceiling.
 - Things in the footage that will change the room: an open ceiling panel, an air conditioner still to be installed, curtains.
 - Outlet load, wall strength for mounting, building rules.
 
@@ -124,7 +124,7 @@ python3 $BJ/scripts/render_floorplan.py --room room.json --out out
 python3 $BJ/scripts/build_viewer.py --room room.json --out out
 ```
 
-`viewer.html` is one offline file: turn the room, open the door, click an item for its size and source. Open it, or look at a screenshot, before you hand it over.
+`viewer.html` is one offline file: turn the room, open the door, click an item for its size and source. Open it, or look at a screenshot, before you hand it over. If you have no browser, say that you did not look at it.
 
 Photorealistic renders are optional and take far longer. Offer them, and make them only when the user wants them: `references/blender.md`.
 

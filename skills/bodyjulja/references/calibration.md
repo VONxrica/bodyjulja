@@ -18,9 +18,11 @@ Estimate each point from the full frame, then check it with a magnified view. 5 
 python3 $BJ/scripts/zoom.py frames/v2_tour/t0009.00.jpg --at 380,468 --at 452,943 --out pick.png
 ```
 
-Each tile has a red cross on the pixel you named and a thin line every 10 px. Correct and repeat until every cross sits on its edge.
+Each tile has a red cross on the pixel you named and a thin line every 10 px. Correct and repeat until every cross sits on its edge. White walls: `--boost` stretches the contrast of each tile. If you cannot find the spot, start with `--radius 200` (a line every 100 px).
 
-Being a few pixels off is allowed for in the ±. Picking the wrong edge is not: a floor corner is where the skirting meets the floor, not its top; a window or door is the opening in the wall, not the outer edge of the frame or trim around it. When two edges run side by side and you cannot tell which is meant, say so instead of guessing.
+Being a few pixels off is allowed for in the ±. Picking the wrong edge is not: a floor corner is where the skirting meets the floor, not its top. For a window, take the outer edge of the frame, where it meets the wall, not the edge of the glass: a cabinet has to stay clear of the frame too. When two edges run side by side and you cannot tell which is meant, take the pair that makes the window or door larger and say so.
+
+An open door often hides its own hinge side. Pick the edge you can see (`latch`), take the width from the leaf itself or from the door you know (700–900 mm), and give `hinge` a `tol` that covers what you could not see.
 
 ## Write shots.json
 
@@ -53,8 +55,8 @@ This gives `ceiling 2350 ± 110 mm`. The true height of this invented room is 2,
 | `heights` | `base` on the floor line, `top` straight above it. Name the room height `ceiling`. |
 | `floor_spans` | Distance between two points on the floor, e.g. the two bottom corners of a wall: `"width": [[x, y], [x, y]]`. |
 | `ceiling_spans` | The same for two points on the ceiling. Furniture rarely hides ceiling corners, so this is often the easier one. |
-| `on_wall` | Things on a wall: `"window": { "floor_line": [p, q], "points": [lower-left, upper-right] }`, where the floor line is any two points on the bottom edge of that wall. Returns `.run` (width), `.rise` (height) and `.z` (height of the lower point above the floor). Add `"corner": [x, y]`, the floor corner where that wall starts (its left end for the near and far wall, its near end for the left and right wall), and you also get `.from`: how far along the wall the first point is. That is the `from` of a window, the `hinge` or `latch` of a door, the `at` of a switch, and its ± is their `tol`. |
-| `focal_equiv_mm` | Only if you know it and cannot name the photo file: the number a phone states, 24 to 28 for most main cameras. Without it the script assumes 26 ± 10%. Video is often cropped to 30 or more, so prefer `lines_2` there. `focal_px` if you have the exact value. |
+| `on_wall` | Things on a wall: `"window": { "floor_line": [p, q], "points": [lower-left, upper-right] }`, where the floor line is any two points on the bottom edge of that wall. Returns `.run` (width), `.rise` (height) and `.z` (height of the lower point above the floor). Add `"corner": [x, y]`, the floor corner where that wall starts (its left end for the near and far wall, its near end for the left and right wall), and you also get `.from`: how far along the wall the first point is. That is the `from` of a window, the `hinge` or `latch` of a door, the `at` of a switch, and its ± is their `tol`. All of these get at least ± 50 mm, about the width of a frame. For a switch, give the same point twice. If only the corner at the other end is visible, use that one as `corner` and subtract, see `sums` below. |
+| `focal_equiv_mm` | Only if you know it and cannot name the photo file: the number a phone states, 24 to 28 for most main cameras. Without it the script assumes 26 ± 10%; do not type that in yourself, or the ± gets too small. Video is often cropped to 30 or more, so prefer `lines_2` there. `focal_px` if you have the exact value. |
 
 ## More than one view
 
@@ -78,9 +80,22 @@ Normal in small rooms. Measure it in pieces that meet at something you can recog
 
 Each inner list is one complete route along the wall. Two routes count as two independent views and are compared. Do not add the pieces by hand, or the ± is lost.
 
+A name with a minus sign is taken away. A door whose distance is only known from the far corner gets its `hinge` this way, with the error of the depth included:
+
+```json
+"sums": { "door.hinge": [ ["depth", "-door_from_far.from"] ] }
+```
+
 ## No person in the shot
 
 Use something whose height is certain, with `base` on the floor: a product you can look up (a fridge with a readable model number), or a door the user can measure later. A door of unknown size is a weak ruler; give a range such as `[2000, 2100]` and the ± will show it.
+
+## When something does not add up
+
+- **"Looks like an ultra-wide lens", but it was taken at 1×**: the edges in `lines_2` are short or hardly converge. Leave `lines_2` out of that shot.
+- **Shots disagree**: one of them has a wrong edge. Look at both picks again; do not average.
+- **A length is seen in one oblique view only**: that is allowed, but its ± is large. Say that it rests on one photo, and ask for that tape measurement first.
+- **Existing furniture**: a photo gives its size only roughly (one of our test runs was 88 cm off on a sofa). Ask for the model or a tape measurement; until then use a `tol` of 150 or more.
 
 ## Check the result
 

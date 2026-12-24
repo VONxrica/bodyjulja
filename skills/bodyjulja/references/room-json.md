@@ -1,6 +1,6 @@
 # room.json
 
-All lengths are millimetres. A complete, working file is in the repository under `examples/jiwoo/2-turned-bed.json`.
+All lengths are millimetres. The example below is complete and works as it is. More of them: https://github.com/VONxrica/bodyjulja/tree/main/examples
 
 ## Directions
 
@@ -23,7 +23,7 @@ Positions along the left and right walls count from the near wall. Positions alo
     "skirting": 12
   },
   "doors":    [{ "wall": "left", "hinge": 100, "latch": 900, "height": 2100, "opens": "in" }],
-  "windows":  [{ "wall": "far", "from": { "mm": 780, "tol": 60 }, "width": 1150, "sill": 1100, "height": 1000 }],
+  "windows":  [{ "wall": "far", "from": { "mm": 780, "tol": 60 }, "width": { "mm": 1150, "tol": 50 }, "sill": 1100, "height": 1000 }],
   "fixtures": [{ "wall": "left", "at": 1090, "z": 1180, "kind": "switch", "label": "light switch" }],
   "furniture": [
     {
@@ -52,13 +52,17 @@ Room width, depth, height and window sill can be a plain number or `{ "mm", "sou
 | `manufacturer` | you read it on the linked product page | 5 |
 | `estimated` | everything else | 200 for width and depth, 100 for height and sill, 50 for furniture and door leaf |
 
-`tol` is how far off the number may be, 0 or more. Take it from `calibrate.py` when you have it. Room size, door width, window height and positions are checked in both directions, furniture larger only.
+`tol` is how far off the number may be, 0 or more. Take it from `calibrate.py` when you have it. Room size, door width, sill and positions are checked in both directions, furniture and window size larger only.
 
-Positions along a wall (`hinge`, `from`, `at`) take the same two forms, with one difference: **a plain number is used exactly as written.** Write `{ "mm": 780, "tol": 60 }` whenever the position was read from footage; the report then says how close it has to be ("within 40 mm of 780 mm"). Without `tol`, an estimated position gets ± 50. A door moves as a whole: `latch` follows `hinge`.
+A size the user typed from a shop page is neither `measured` nor `manufacturer`: use `estimated` with `"tol": 10` and ask for the link. A bed given as 1500 × 2000 is usually the mattress; the frame adds 50–200 mm, so ask, or use `"tol": 150`. Without a `spec_url`, `manufacturer` is treated as an estimate.
+
+Positions along a wall (`hinge`, `from`, `at`) take the same two forms, with one difference: **a plain number is used exactly as written.** Write `{ "mm": 780, "tol": 60 }` whenever the position was read from footage; the report then says how close it has to be ("within 40 mm of 780 mm"). Without `tol`, an estimated position gets ± 50. A door moves as a whole: `latch` is a plain number and follows `hinge`; the ± of the door width is the door's own `tol`. The `width` and `height` of a window work like positions: plain means exact.
+
+When the user measured a door with a tape, set `"source": "measured"` on the door and write plain numbers. "Opening" and "leaf" differ by a few centimetres; the opening is the safe one to use.
 
 ## Fields
 
-**room** — `skirting` is the thickness of the skirting board; furniture on the floor has to stay clear of it.
+**room** — `skirting` is the thickness of the skirting board; furniture on the floor cannot get closer to a wall than this, so a gap of 0 means "against the skirting".
 
 **doors** — `hinge` and `latch` are the two edges of the door along its wall, so their order tells which side the hinge is on. `opens`: `in`, `out` or `slide`. Add `source` and `tol` for the leaf width. Include every door, since walking paths start there.
 
@@ -70,7 +74,7 @@ Positions along a wall (`hinge`, `from`, `at`) take the same two forms, with one
 
 | Field | Meaning |
 |---|---|
-| `size` | `[width, depth, height]` as printed on the product page. Never swap them for rotation; `facing` does that. |
+| `size` | `[width, depth, height]` as printed on the product page. Never swap them for rotation; `facing` does that. The height may be `"ceiling"` for something built in, such as a column. |
 | `place` | Gap to one of `left`/`right` and one of `near`/`far`. Use the walls the item belongs to, so it moves with them when the room size is corrected. |
 | `facing` | The wall its front looks at. A desk against the right wall faces `left`. A bed's front is its foot end. A chair faces the desk. |
 | `access` | Free depth needed on a side to use the item. `side` is a wall direction, `why` appears in the report. Use several entries if several sides matter. |
@@ -87,4 +91,11 @@ Positions along a wall (`hinge`, `from`, `at`) take the same two forms, with one
 
 ## Rooms that are not rectangles
 
-Use the enclosing rectangle and fill the missing corner with an owned `other` item as tall as the ceiling. The same works for columns and pipe boxes.
+Use the enclosing rectangle and fill the missing corner with an owned `other` item that reaches the ceiling. The same works for columns and pipe boxes.
+
+```json
+{ "id": "bathroom", "name": "Bathroom corner", "category": "other", "owned": true, "source": "measured",
+  "size": [1200, 1500, "ceiling"], "place": { "right": 0, "far": 0 } }
+```
+
+A built-in item stands against the bare wall (no skirting) and is not checked against the ceiling.

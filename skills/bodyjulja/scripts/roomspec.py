@@ -91,6 +91,13 @@ def _pos(raw, where, source):
     return Dim(_num({"position": raw}, "position", where, least=0), source, 0.0)
 
 
+def _span(raw, where, source):
+    """The width or height of a window. Like a position: a plain number is taken as exact."""
+    if isinstance(raw, dict):
+        return _dim(raw, where, source, 50)
+    return Dim(_num({"length": raw}, "length", where, above=0), source, 0.0)
+
+
 def _need(d, key, where):
     if key not in d:
         raise SpecError(f"{where}: missing \"{key}\"")
@@ -126,8 +133,11 @@ class Item:
         if self.category not in CATEGORIES:
             raise SpecError(f"{where}: category must be one of {', '.join(CATEGORIES)}, got {self.category!r}")
         size = _need(raw, "size", where)
+        self.built_in = isinstance(size, list) and len(size) == 3 and size[2] == "ceiling"  # part of the room: a column, a missing corner, a fitted cupboard
+        if self.built_in:
+            size = [*size[:2], 1.0]  # Spec fills in the height
         if not (isinstance(size, list) and len(size) == 3 and all(not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and v > 0 for v in size)):
-            raise SpecError(f"{where}: size must be [width, depth, height] in mm, as printed on the product page")
+            raise SpecError(f"{where}: size must be [width, depth, height] in mm, as printed on the product page; height may be \"ceiling\" for something built in")
         self.size = [float(v) for v in size]
         self.facing = raw.get("facing", "near")
         if self.facing not in WALLS:
@@ -158,6 +168,11 @@ class Item:
         self.source = "estimated" if self.unproven else claimed
         tol = raw.get("tol")
         self.tol = _tol(tol if tol is not None else {"measured": 10, "manufacturer": 5, "estimated": 50}[self.source], where)
+
+    @property
+    def on_floor(self):
+        """Low enough to touch the skirting, and not pushed around like a chair."""
+        return self.z < 100 and not self.movable and not self.built_in
 
     @property
     def movable(self):
@@ -203,11 +218,12 @@ class Spec:
             _only(d, ("wall", "from", "width", "sill", "height", "source"), w)
             s, wall = _source(d, w), _wall(d, w)
             pos = _pos(_need(d, "from", w), f"{w}.from", s)
-            start, width = pos.mm, _num(d, "width", w, above=0)
+            wide, tall = (_span(_need(d, k, w), f"{w}.{k}", s) for k in ("width", "height"))
+            start, width = pos.mm, wide.mm
             if start + width > length(wall):
                 raise SpecError(f"{w}: from + width ({start + width:g}) is longer than the {wall} wall ({length(wall):g})")
-            self.windows.append({"wall": wall, "from": start, "pos": pos, "width": width, "sill": _dim(_need(d, "sill", w), f"{w}.sill", s, above=None),
-                                 "height": _num(d, "height", w, above=0), "source": s})
+            self.windows.append({"wall": wall, "from": start, "pos": pos, "width": width, "wide": wide, "tall": tall, "sill": _dim(_need(d, "sill", w), f"{w}.sill", s, above=None),
+                                 "height": tall.mm, "source": s})
         for i, d in enumerate(_each(raw, "fixtures")):
             w = f"fixtures[{i}]"
             _only(d, ("wall", "at", "z", "kind", "label", "source"), w)
@@ -220,6 +236,13 @@ class Spec:
                 raise SpecError(f"{w}: at ({at:g}) is beyond the end of the {wall} wall ({length(wall):g})")
             self.fixtures.append({"wall": wall, "at": at, "pos": pos, "z": _num(d, "z", w, least=0), "kind": kind, "label": d.get("label", kind), "source": _source(d, w)})
         self.items = [Item(d, f"furniture[{i}]") for i, d in enumerate(_each(raw, "furniture"))]
+        for it in self.items:
+            if it.built_in:
+                it.size[2] = self.room["height"].mm - it.z
+                if it.size[2] <= 0:
+                    raise SpecError(f"furniture \"{it.id}\": z ({it.z:g}) is above the ceiling")
+            elif it.on_floor:  # it cannot get closer to a wall than the skirting lets it
+                it.place = {k: max(v, self.skirting) for k, v in it.place.items()}
         ids = [it.id for it in self.items]
         dup = {i for i in ids if ids.count(i) > 1}
         if dup:
@@ -245,7 +268,8 @@ class Spec:
 
         Lengths that can hurt in both directions are listed twice. A larger room moves furniture placed
         from one wall toward openings measured from the other; a wider door sweeps more floor, a narrower
-        one leaves less room to walk through; a window may start lower or reach higher; a door, window or
+        one leaves less room to walk through; a window may start lower or reach higher. A window counts wider and
+        taller only, since a smaller one is never in the way. A door, window or
         switch may sit further along its wall either way.
         """
         out = [(f"room.{k}", d.mm, d.mm - d.tol, d.source) for k, d in self.room.items()]
@@ -256,6 +280,7 @@ class Spec:
             out += [(f"doors[{i}].leaf", leaf.mm, max(leaf.mm - leaf.tol, 0.0), d["source"])]
         for i, w in enumerate(self.windows):
             out += [(f"windows[{i}].sill", w["sill"].mm, w["sill"].mm + s * w["sill"].tol, w["sill"].source) for s in (-1, 1)]
+            out += [(f"windows[{i}].{k}", w[d].mm, w[d].mm + w[d].tol, w[d].source) for k, d in (("width", "wide"), ("height", "tall"))]
         for group, field in (("doors", "hinge"), ("windows", "from"), ("fixtures", "at")):
             for i, d in enumerate(getattr(self, group)):
                 out += [(f"{group}[{i}].{field}", d["pos"].mm, d["pos"].mm + s * d["pos"].tol, d["pos"].source) for s in (-1, 1)]
@@ -319,7 +344,8 @@ class Layout:
         self.windows = []
         for i, w in enumerate(spec.windows):
             sill, slack = get(f"windows[{i}].sill", w["sill"]), over.get(f"windows[{i}].slack", 0.0)
-            self.windows.append(dict(w, sill=sill, top=over.get(f"windows[{i}].sill_hi", sill) + w["height"], width=w["width"] + 2 * slack,
+            wide, tall = get(f"windows[{i}].width", w["wide"]), get(f"windows[{i}].height", w["tall"])
+            self.windows.append(dict(w, sill=sill, top=over.get(f"windows[{i}].sill_hi", sill) + tall, height=tall, width=wide + 2 * slack,
                                      **{"from": over.get(f"windows[{i}].from", w["from"]) - slack}))
         self.fixtures = [dict(f, at=over.get(f"fixtures[{i}].at", f["at"]), half=40.0 + over.get(f"fixtures[{i}].slack", 0.0)) for i, f in enumerate(spec.fixtures)]
 

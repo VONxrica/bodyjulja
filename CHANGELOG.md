@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0
+
+Fixes from twelve test runs in which an agent used the skill on its own: six on rendered photos of three rooms, two of the same with v0.1.1, four on typed requests.
+
+- **Windows have an uncertain size too.** `width` and `height` of a window take a `tol`. Before, a window read too narrow from a photo could let a tall cabinet stand in front of its edge without a word. A plain number still counts as exact.
+- **Lengths read off a wall get at least ± 50 mm.** The runs picked the edge of the glass instead of the frame and were up to 65 mm off. The instructions now name the edge to pick.
+- **A gap of 0 means "against the skirting".** It used to be a conflict ("12 mm short"), and half of the runs tripped over it.
+- **`"size": [w, d, "ceiling"]`** for columns, fitted cupboards and the missing corner of an L-shaped room. The old recipe failed its own ceiling check.
+- **`sums` can subtract** (`"-name"`), for a door whose distance is only visible from the far corner.
+- A length picked along the floor and along the ceiling in one shot counts as two measurements and is compared; before, the second silently replaced the first.
+- `zoom.py --boost` for white walls, and a larger `--radius` to find a spot.
+- Clearer guidance on doors that hide their own hinge, focal length warnings, sizes typed by the user, mattress and frame, and existing furniture.
+
 ## v0.3.0
 
 What the ± means is now stated and checked. Estimates from photos get a wider ± than before; a verdict of "fits" from v0.2.0 may turn into "measure first".

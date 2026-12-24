@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import roomspec
 
 CELL = 25.0          # grid for the walking-path check, so path widths are good to about this much
+ROUNDING = 1e-6      # mm; things that touch exactly still touch after floating-point arithmetic
 CHAIR_TUCK = 350.0   # how far a chair may slide under a desk
 BADGE = {"measured": "🟢", "manufacturer": "🔵", "estimated": "🟡", "conflict": "🔴"}
 CHEAP = {"inside", "ceiling", "hit", "swing", "access", "window", "fixture"}
@@ -49,13 +50,13 @@ T = {
         "h_size": "When choosing the product", "grow": "{a} can be up to {v:,} mm larger than the size used here",
         "open": "Open floor {p}%", "spot": "largest spot still free for something else {w:,} × {d:,} mm", "worst": "{a}, but {b} if the estimates are off", "worst_only": "{b} if the estimates are off",
         "width": "room width", "depth": "room depth", "long_width": "room width (left wall to right wall)", "long_depth": "room depth (near wall to far wall)", "win_width": "room width (length of the window wall)", "win_depth": "room depth (window wall to the wall opposite)", "height": "ceiling height", "leaf": "door{i} leaf width", "sill": "window{i} sill height", "item": "{a}, actual size",
-        "hinge": "door{i} position", "from": "window{i} position", "at": "{b} position", "hinge_full": "hinge side of the door", "from_full": "where the window starts", "at_full": "its centre",
+        "pane_width": "window{i} width", "pane_height": "window{i} height", "hinge": "door{i} position", "from": "window{i} position", "at": "{b} position", "hinge_full": "hinge side of the door", "from_full": "where the window starts", "at_full": "its centre",
         "along": "{a} ({wall} to {what})", "wall_near": "left wall", "wall_left": "near wall",
         "n_unproven": "{a}: tagged manufacturer but has no spec_url, so it is treated as an estimate (±{t:g} mm)",
         "n_access": "{a}: no access zone given, so opening and standing room were not checked",
         "n_power": "{b} ends up behind {a}; check that a plug still fits",
         "n_nodoor": "No door in room.json, so door swing and walking paths were not checked",
-        "n_exact": "Door, window and switch positions without a tolerance were used exactly as entered. If they were read from a photo, give them a tolerance.",
+        "n_exact": "Door, window and switch positions and window sizes without a tolerance were used exactly as entered. If they were read from a photo, give them a tolerance.",
         "n_tilt": "{a}: {h:,} mm tall under a ceiling that may be {c:,} mm. It cannot be tipped upright in this room (that takes {d:,} mm), so it has to be assembled standing.",
         "legend": "🟢 measured · 🔵 manufacturer spec with link · 🟡 estimated · 🔴 conflict",
         "buy_title": "Shopping list", "buy_head": "| | Item | Product | Size W × D × H (mm) | Size from | Price |\n|---|---|---|---|---|---:|",
@@ -78,13 +79,13 @@ T = {
         "h_size": "제품을 고를 때", "grow": "{a}: 지금 넣은 크기보다 {v:,}mm까지 커도 됨",
         "open": "빈 바닥 {p}%", "spot": "다른 걸 더 놓을 수 있는 가장 큰 자리 {w:,} × {d:,}mm", "worst": "{a}, 오차가 최대면 {b}", "worst_only": "오차가 최대면 {b}",
         "width": "방 가로", "depth": "방 세로", "long_width": "방 가로 (왼쪽 벽~오른쪽 벽)", "long_depth": "방 세로 (앞벽~맞은편 벽)", "win_width": "방 가로 (창문 벽 길이)", "win_depth": "방 세로 (창문 벽~맞은편 벽)", "height": "천장 높이", "leaf": "방문{i} 폭", "sill": "창문{i} 창턱 높이", "item": "{a} 실제 크기",
-        "hinge": "방문{i} 위치", "from": "창문{i} 위치", "at": "{b} 위치", "hinge_full": "문 경첩 쪽 끝", "from_full": "창이 시작하는 곳", "at_full": "가운데",
+        "pane_width": "창문{i} 폭", "pane_height": "창문{i} 높이", "hinge": "방문{i} 위치", "from": "창문{i} 위치", "at": "{b} 위치", "hinge_full": "문 경첩 쪽 끝", "from_full": "창이 시작하는 곳", "at_full": "가운데",
         "along": "{a} ({wall}~{what})", "wall_near": "왼쪽 벽", "wall_left": "앞벽",
         "n_unproven": "{a}: 제조사 규격으로 적혀 있지만 spec_url이 없어 추정치(±{t:g}mm)로 계산",
         "n_access": "{a}: 사용 공간이 지정되지 않아 여닫기·앉는 공간은 검사하지 않음",
         "n_power": "{b}: {a} 뒤에 놓임. 플러그가 들어갈 틈 확인",
         "n_nodoor": "room.json에 문이 없어 문 열림과 통로는 검사하지 않음",
-        "n_exact": "오차를 적지 않은 문·창문·스위치 위치는 적힌 그대로 계산함. 사진에서 읽은 값이면 오차를 함께 적어야 함",
+        "n_exact": "오차를 적지 않은 문·창문·스위치 위치와 창문 크기는 적힌 그대로 계산함. 사진에서 읽은 값이면 오차를 함께 적어야 함",
         "n_tilt": "{a}: 높이 {h:,}mm, 천장은 {c:,}mm일 수 있음. 눕혀서 조립한 뒤 세울 수 없으니({d:,}mm 필요) 세운 채로 조립해야 함",
         "legend": "🟢 실측 · 🔵 링크로 확인한 제조사 규격 · 🟡 추정 · 🔴 안 맞음",
         "buy_title": "구매 목록", "buy_head": "| | 품목 | 제품 | 크기 가로 × 깊이 × 높이 (mm) | 치수 출처 | 가격 |\n|---|---|---|---|---|---:|",
@@ -121,11 +122,11 @@ def checks(L, kinds=None, quick=False):
     for b in L.boxes:
         it = b.item
         if want("inside"):
-            edge = S.skirting if b.z0 < 100 and not it.movable else 0
+            edge = S.skirting if it.on_floor else 0
             m = min(L.gap_to_wall(b, w) for w in roomspec.WALLS) - edge
-            out.append(Check("inside", it.id, m >= 0, m, [it.id], a=it.name))
-        if want("ceiling"):
-            out.append(Check("ceiling", it.id, b.z1 <= L.H, L.H - b.z1, [it.id], a=it.name))
+            out.append(Check("inside", it.id, m >= -ROUNDING, m, [it.id], a=it.name))
+        if want("ceiling") and not it.built_in:
+            out.append(Check("ceiling", it.id, b.z1 <= L.H + ROUNDING, L.H - b.z1, [it.id], a=it.name))
     if want("hit"):
         for i, a in enumerate(L.boxes):
             for b in L.boxes[i + 1:]:
@@ -133,7 +134,7 @@ def checks(L, kinds=None, quick=False):
                 gz = spread(under(a, b), a.z1, under(b, a), b.z1)  # 0 when one stands on the other
                 gap = max(gx, gy, gz)
                 tucked = {a.item.category, b.item.category} in ({"chair", "desk"}, {"chair", "table"}) and gap >= -CHAIR_TUCK
-                out.append(Check("hit", f"{a.item.id}|{b.item.id}", gap >= -1e-6 or tucked, max(gap, 0) if tucked else gap,
+                out.append(Check("hit", f"{a.item.id}|{b.item.id}", gap >= -ROUNDING or tucked, max(gap, 0) if tucked else gap,
                                  [a.item.id, b.item.id], a=a.item.name, b=b.item.name))
     if want("swing"):
         for i, d in enumerate(L.doors):
@@ -147,7 +148,7 @@ def checks(L, kinds=None, quick=False):
                 # Work in the quarter the leaf sweeps: along the wall from the hinge, and into the room.
                 a0, a1 = (u0 - d["hinge"], u1 - d["hinge"]) if d["dir"] > 0 else (d["hinge"] - u1, d["hinge"] - u0)
                 m = math.hypot(max(a0, 0), max(v0, 0)) - d["leaf"] if a1 > 0 and v1 > 0 else math.inf
-                out.append(Check("swing", f"{i}|{b.item.id}", m >= 0, m, [b.item.id], i=nth(i, L.doors), a=b.item.name))
+                out.append(Check("swing", f"{i}|{b.item.id}", m >= -ROUNDING, m, [b.item.id], i=nth(i, L.doors), a=b.item.name))
     if want("access"):
         for b in L.boxes:
             for i, a in enumerate(b.item.access):
@@ -158,7 +159,7 @@ def checks(L, kinds=None, quick=False):
                     x0, x1, y0, y1 = L.zone(b, a["side"], 1e5)
                     if spread(x0, x1, o.x0, o.x1) < -1 and spread(y0, y1, o.y0, o.y1) < -1:
                         free = min(free, max(0, {"near": b.y0 - o.y1, "far": o.y0 - b.y1, "left": b.x0 - o.x1, "right": o.x0 - b.x1}[a["side"]]))
-                out.append(Check("access", f"{b.item.id}|{i}", free >= a["mm"], free - a["mm"], [b.item.id],
+                out.append(Check("access", f"{b.item.id}|{i}", free >= a["mm"] - ROUNDING, free - a["mm"], [b.item.id],
                                  a=b.item.name, mm=f"{a['mm']:,}", why=a.get("why")))
     if want("reach") and L.doors and any(b.item.access for b in L.boxes):
         if quick:
@@ -175,7 +176,7 @@ def checks(L, kinds=None, quick=False):
             for b in L.boxes:
                 u0, u1, v0, _ = on_wall(L, b, w["wall"])
                 if v0 < 300 and b.zlo < w["top"] and spread(u0, u1, w["from"], w["from"] + w["width"]) < -1:
-                    out.append(Check("window", f"{i}|{b.item.id}", b.z1 <= w["sill"], w["sill"] - b.z1, [b.item.id], i=nth(i, L.windows), a=b.item.name))
+                    out.append(Check("window", f"{i}|{b.item.id}", b.z1 <= w["sill"] + ROUNDING, w["sill"] - b.z1, [b.item.id], i=nth(i, L.windows), a=b.item.name))
     if want("fixture"):
         for i, f in enumerate(L.fixtures):
             for b in L.boxes:
@@ -674,7 +675,7 @@ def length_name(spec, t, name, full=False):
         return t["item"].format(a=next(i.name for i in spec.items if i.id == name[10:]))
     group, i, field = name[:name.index("[")], int(name[name.index("[") + 1:name.index("]")]), name[name.index(".") + 1:]
     things = getattr(spec, group)
-    label = t[field].format(i=nth(i, things), b=things[i].get("label"))
+    label = t[{"width": "pane_width", "height": "pane_height"}.get(field, field)].format(i=nth(i, things), b=things[i].get("label"))
     if full and field in ("hinge", "from", "at"):
         return t["along"].format(a=label, wall=t["wall_near" if things[i]["wall"] in ("near", "far") else "wall_left"], what=t[field + "_full"])
     return label
@@ -719,9 +720,9 @@ def notes(spec, res):
     low = spec.room["height"].mm - spec.room["height"].tol
     for i in spec.items:  # a tall cabinet built lying down swings through its diagonal when it is stood up
         w, d, h = i.size
-        if i.z == 0 and low < math.hypot(h, min(w, d)) and h <= spec.room["height"].mm and h >= 1500:
+        if i.z == 0 and not i.built_in and low < math.hypot(h, min(w, d)) and h <= spec.room["height"].mm and h >= 1500:
             out.append(t["n_tilt"].format(a=i.name, h=round(h), c=round(low), d=math.ceil(math.hypot(h, min(w, d)))))
-    if spec.items and any(x["pos"].tol == 0 and x["pos"].source != "measured" for x in spec.doors + spec.windows + spec.fixtures):
+    if spec.items and any(d.tol == 0 and d.source != "measured" for d in [x["pos"] for x in spec.doors + spec.windows + spec.fixtures] + [w["wide"] for w in spec.windows]):
         out.append(t["n_exact"])
     return out + ([] if spec.doors else [t["n_nodoor"]])
 

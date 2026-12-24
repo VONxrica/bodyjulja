@@ -15,9 +15,9 @@
     {
       "wall": "far",
       "from": { "mm": 810, "tol": 80 },
-      "width": 1150,
-      "sill": { "mm": 1100, "source": "estimated", "tol": 40 },
-      "height": 1000
+      "width": { "mm": 1150, "tol": 80 },
+      "sill": { "mm": 1100, "source": "estimated", "tol": 50 },
+      "height": { "mm": 1000, "tol": 50 }
     }
   ],
   "fixtures": [

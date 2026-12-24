@@ -168,6 +168,28 @@ class Checks(unittest.TestCase):
         mac = box("mac", [197, 197, 36], {"right": 200, "far": 200}, z=720)
         self.assertEqual(run(base=plain(furniture=[desk, mac]))[0]["verdict"], "fits")
 
+    def test_against_the_wall_means_against_the_skirting(self):
+        raw = plain(furniture=[box("bed", [1000, 2000, 400], {"left": 0, "far": 5}), box("shelf", [500, 200, 300], {"right": 0, "near": 0}, z=1500)])
+        raw["room"]["skirting"] = 12
+        spec = roomspec.Spec(raw)
+        bed, shelf = spec.layout().boxes
+        self.assertEqual((bed.x0, spec.layout().D - bed.y1), (12, 12))
+        self.assertEqual(shelf.y0, 0)  # hangs above the skirting
+        for k in range(200):  # touching the skirting is fine at every room size, also after rounding
+            self.assertTrue(all(c.ok for c in fit.checks(spec.layout({"room.width": 3000 + k / 7, "room.depth": 4000 + k / 11}), {"inside"})))
+        self.assertNotEqual(fit.evaluate(spec)["verdict"], "conflict")
+
+    def test_a_missing_corner_reaches_the_ceiling(self):
+        corner = box("bathroom", [1000, 1200, "ceiling"], {"right": 0, "far": 0}, owned=True)
+        raw = plain(furniture=[corner])
+        raw["room"]["height"] = {"mm": 2300, "source": "estimated", "tol": 100}
+        spec = roomspec.Spec(raw)
+        self.assertEqual(fit.evaluate(spec)["verdict"], "fits")
+        self.assertEqual(spec.items[0].size[2], 2300)
+        self.assertEqual(spec.layout().boxes[0].y1, spec.layout().D)
+        raw["furniture"].append(box("bed", [1000, 2000, 400], {"right": 0, "far": 0}))
+        self.assertEqual(fit.evaluate(roomspec.Spec(raw))["verdict"], "conflict")
+
     def test_rotation_keeps_the_product_size(self):
         b = roomspec.Spec(plain(furniture=[box("desk", [1800, 700, 720], {"right": 0, "far": 0}, facing="left")])).layout().boxes[0]
         self.assertEqual((b.x1 - b.x0, b.y1 - b.y0), (700, 1800))
@@ -400,6 +422,19 @@ class Positions(unittest.TestCase):
         self.assertEqual(st["window:0|shelf"], "measure")
         self.assertAlmostEqual(self.limits(res)["windows[0].from", "within"], 40, delta=2)
         self.assertIn("within", fit.report_md(roomspec.Spec(plain(windows=window(self.off(1000, 100)), furniture=[shelf])), res))
+
+    def test_a_window_that_may_be_wider_or_taller(self):
+        window = lambda **o: [{"wall": "far", "from": 500, "width": 800, "sill": 900, "height": 700, "source": "measured", **o}]
+        beside = box("shelf", [400, 300, 1800], {"left": 1340, "far": 20})  # starts 40 mm after the window
+        self.check(plain(windows=window(), furniture=[beside]), "fits")
+        res, st = self.check(plain(windows=window(width=self.off(800, 100)), furniture=[beside]))
+        self.assertEqual(st["window:0|shelf"], "measure")
+        self.assertAlmostEqual(self.limits(res)["windows[0].width", "max"], 841, delta=2)
+        above = box("cupboard", [400, 300, 300], {"left": 700, "far": 0}, z=1660)
+        self.check(plain(windows=window(sill=self.off(900, 0)), furniture=[above]), "fits")
+        res, st = self.check(plain(windows=window(sill=self.off(900, 0), height=self.off(700, 100)), furniture=[above]))
+        self.assertEqual(st["window:0|cupboard"], "measure")
+        self.assertIn(("windows[0].height", "max"), self.limits(res))
 
     def test_a_door_that_may_sit_closer_to_the_cabinet(self):
         cabinet = box("cabinet", [400, 400, 1200], {"left": 960, "near": 100})  # its corner is 66 mm outside the arc of the door
@@ -662,7 +697,7 @@ class Calibration(unittest.TestCase):
         self.assertEqual(calibrate.exif(self.jpeg(4032, 3024, 26, zoom=2.0)), ((4032, 3024), None))  # digital zoom: the number no longer describes the picture
         self.assertEqual(calibrate.exif(b"not a picture"), (None, None))
         shot = self.shot(150)
-        del shot["focal_px"]
+        del shot["focal_px"], shot["floor_spans"]
         blind = calibrate.calibrate({"shots": [shot]}, runs=300)
         self.assertTrue(any("focal length unknown" in n for n in blind.notes))
         with tempfile.TemporaryDirectory() as d:
@@ -683,6 +718,25 @@ class Calibration(unittest.TestCase):
         r = calibrate.calibrate({"shots": [s]}, runs=200)
         self.assertLessEqual(abs(r["window.from"][0] - 520), 10)
         self.assertGreaterEqual(r["window.from"][1], 10)
+
+    def test_things_on_a_wall_get_room_for_the_wrong_edge_of_the_frame(self):
+        r = calibrate.calibrate({"shots": [self.shot(150)]}, runs=200)
+        for part in ("run", "rise", "z"):
+            self.assertGreaterEqual(r["window." + part][1], calibrate.EDGE)
+
+    def test_floor_and_ceiling_edge_of_one_wall_are_two_measurements(self):
+        s = self.shot(150)
+        self.assertEqual(len(calibrate.calibrate({"shots": [s]}, runs=200)["width"][2]), 2)
+        s["ceiling_spans"]["width"][1] = self.px(self.W - 500, self.D, self.H)
+        self.assertTrue(any("disagree" in n for n in calibrate.calibrate({"shots": [s]}, runs=200).notes))
+
+    def test_a_distance_from_the_far_corner_is_taken_from_the_wall_length(self):
+        s = self.shot(150)
+        w = s["on_wall"]["window"]
+        s["on_wall"] = {"end": {**w, "points": w["points"][::-1], "corner": self.px(self.W, self.D, 0)}}
+        r = calibrate.calibrate({"shots": [s], "sums": {"window.to": [["width", "-end.from"]]}}, runs=200)
+        self.assertLessEqual(abs(r["window.to"][0] - 1970), 20)
+        self.assertGreaterEqual(r["window.to"][1], calibrate.EDGE)
 
     def test_an_error_in_the_first_photo_carries_into_the_second(self):
         def width_tol(height):
