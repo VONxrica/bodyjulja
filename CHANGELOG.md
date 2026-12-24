@@ -1,5 +1,46 @@
 # Changelog
 
+## v1.0.0
+
+The first stable release. What it promises:
+
+- **"Fits" holds for every size inside the stated ±**, for walls, ceiling, overlaps, door swing, doorways, free space, windows and switches. The walking path is judged on a 25 mm grid and is right to within 50 mm of path width. [Why](docs/math.md#13-the-verdict-and-why-it-can-be-trusted).
+- **The ± of a room measured from photos** contains ceiling, width and depth together in at least 95 of 100 cases under [eleven listed conditions](docs/how-it-works.md#3-where-the--comes-from). Simulated photos, and [three rendered rooms](examples/virtual). No real room has been checked with a tape yet.
+- **`room.json` files keep working** in every later 1.x release.
+
+### Wrong "fits" that are fixed
+
+Before this release, a separate review tried to break the proof behind "fits". The part about room sizes held. The part about everything else did not: v0.4.0 and earlier could call these layouts a fit, or did.
+
+- **Furniture smaller than stated.** Only larger was considered. A chest that is 50 mm less deep can end up behind the front of the cabinet above it, which is then in the way. The report can now say "must not be more than 21 mm smaller".
+- **A narrower item** was credited with floor beside it when looking for the way to it.
+- **A wall cabinet exactly on top of a fridge, or a beam exactly on top of a wardrobe,** was lifted along when the thing below was taller, as if it stood on it. Now only what says `"on": "<id>"` moves, and screens and computers on a desk.
+- **Things on a lower support** were only ever raised, never lowered.
+- **Sliding doors and doors that open outward** could be blocked by a wardrobe without a word, unless some item had an `access` entry.
+- **A chair** could overlap anything if the overlap only showed in the worst case. Now only a desk or table is exempt.
+- **The door height** was taken as exact although nobody had measured it. It now has +50 mm unless the door is `measured`.
+- **The place of a column or beam** was taken as exact. Its `tol` now covers size, place and height.
+- **Ids containing `|`** could hide one check behind another. `|`, `.`, `[` and `]` are refused.
+- **A path width near zero** in `rules` made every walled-off item reachable. The least is 300.
+
+In `calibrate.py`, a point on a wall that would lie behind the lens is refused, and rounding a length to 10 mm no longer eats into its ±. Some ± grow by 10 mm.
+
+`tests/fuzz.py` now draws the true size and place of everything and checks that room from scratch. It finds contradictions in v0.4.0 and none in this version.
+
+### Coming from v0.4
+
+Write `"on": "desk"` for lamps, printers and other things on a desk, and leave out their `z`. Without it they count as fixed to the wall at that height; the report points this out. In `fit-report.json`, a product limit has `max_extra_mm` or the new `max_smaller_mm`.
+
+### Coming from v0.1
+
+Your `room.json` still loads. Besides the fixes above, three things may change its verdict:
+
+- Positions of doors, windows and switches can carry a ±, and so can the width and height of a window. Plain numbers still count as exact, but the report now points that out. For anything read from a photo, write `{ "mm": 780, "tol": 60 }`.
+- Lengths from `calibrate.py` have a wider, honest ±. Run it again on your `shots.json`, add `"photo"` to each shot, and look at the pictures from `check_points.py`.
+- A gap to a wall smaller than the skirting now means "against the skirting" and is no longer a conflict.
+
+A misspelled field, which v0.1.1 ignored, is an error since v0.1.2.
+
 ## v0.4.0
 
 Fixes from twelve test runs in which an agent used the skill on its own: six on rendered photos of three rooms, two of the same with v0.1.1, four on typed requests.

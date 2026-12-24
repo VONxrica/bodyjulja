@@ -30,7 +30,7 @@ CELL = 25.0          # grid for the walking-path check, so path widths are good 
 ROUNDING = 1e-6      # mm; things that touch exactly still touch after floating-point arithmetic
 CHAIR_TUCK = 350.0   # how far a chair may slide under a desk
 BADGE = {"measured": "🟢", "manufacturer": "🔵", "estimated": "🟡", "conflict": "🔴"}
-CHEAP = {"inside", "ceiling", "hit", "swing", "access", "window", "fixture"}
+CHEAP = {"inside", "ceiling", "hit", "swing", "access", "window", "fixture", "doorway"}
 KINDS = CHEAP | {"reach"}
 BLOCKING = ("switch", "thermostat", "intercom", "panel")
 
@@ -38,7 +38,7 @@ T = {
     "en": {
         "inside": "{a} stays inside the walls", "ceiling": "{a} clears the ceiling", "hit": "{a} and {b} do not overlap",
         "swing": "Door{i} opens fully past {a}", "access": "{a}: {mm} mm free in front ({why})",
-        "reach": "{a} can be reached from the door on a {mm:,} mm path", "window": "{a} stays below the window{i}", "fixture": "{b} stays usable behind {a}",
+        "reach": "{a} can be reached from the door on a {mm:,} mm path", "window": "{a} stays below the window{i}", "doorway": "Door{i} leaves {mm:,} mm free to walk through", "fixture": "{b} stays usable behind {a}",
         "access_why": "access", "spare": "{m:,} mm to spare", "short": "{m:,} mm short", "narrow": "narrowest point about {w:,} mm", "sealed": "no way through",
         "sum_inside": "All {n} items stay inside the walls", "sum_ceiling": "All {n} items clear the ceiling", "sum_hit": "No overlaps between {n} item pairs", "sum_swing": "Doors open fully past everything else",
         "sum_reach": "Everything else can be reached on a path of {m:,} mm or more", "sum_window": "Nothing else blocks a window",
@@ -48,13 +48,14 @@ T = {
         "s_conflict": "It does not fit with the current numbers. Change the layout or the product.",
         "h_room": "Room", "h_first": "Measure these first", "h_conf": "Conflicts", "h_tight": "Fits only if the estimate holds", "h_ok": "Passed", "h_note": "Notes",
         "t_first": "| Length | Now | Must be | Otherwise |\n|---|---:|---:|---|", "t_first_max": "| Length | Now | Must be | Otherwise |\n|---|---:|---:|---|", "atleast": "at least {v:,} mm", "atmost": "at most {v:,} mm", "within": "within {v:,} mm of {now:,} mm",
-        "h_size": "When choosing the product", "grow": "{a} can be up to {v:,} mm larger than the size used here",
+        "h_size": "When choosing the product", "grow": "{a} can be up to {v:,} mm larger than the size used here", "less": "{a} must not be more than {v:,} mm smaller than the size used here",
         "open": "Open floor {p}%", "spot": "largest spot still free for something else {w:,} × {d:,} mm", "worst": "{a}, but {b} if the estimates are off", "worst_only": "{b} if the estimates are off",
         "width": "room width", "depth": "room depth", "long_width": "room width (left wall to right wall)", "long_depth": "room depth (near wall to far wall)", "win_width": "room width (length of the window wall)", "win_depth": "room depth (window wall to the wall opposite)", "height": "ceiling height", "leaf": "door{i} leaf width", "sill": "window{i} sill height", "item": "{a}, actual size",
-        "pane_width": "window{i} width", "pane_height": "window{i} height", "hinge": "door{i} position", "from": "window{i} position", "at": "{b} position", "hinge_full": "hinge side of the door", "from_full": "where the window starts", "at_full": "its centre",
+        "door_height": "door{i} height", "pane_width": "window{i} width", "pane_height": "window{i} height", "hinge": "door{i} position", "from": "window{i} position", "at": "{b} position", "hinge_full": "hinge side of the door", "from_full": "where the window starts", "at_full": "its centre",
         "along": "{a} ({wall} to {what})", "wall_near": "left wall", "wall_left": "near wall",
         "n_unproven": "{a}: tagged manufacturer but has no spec_url, so it is treated as an estimate (±{t:g} mm)",
         "n_access": "{a}: no access zone given, so opening and standing room were not checked",
+        "n_on": "{a} starts exactly where {b} ends. It is counted as fixed to the wall at that height. If it stands on it, write \"on\": \"{id}\"",
         "n_power": "{b} ends up behind {a}; check that a plug still fits",
         "n_nodoor": "No door in room.json, so door swing and walking paths were not checked",
         "n_exact": "Door, window and switch positions and window sizes without a tolerance were used exactly as entered. If they were read from a photo, give them a tolerance.",
@@ -67,7 +68,7 @@ T = {
     "ko": {
         "inside": "{a}: 벽 안에 들어감", "ceiling": "{a}: 천장에 닿지 않음", "hit": "{a} ↔ {b}: 겹치지 않음",
         "swing": "문{i} ↔ {a}: 문이 끝까지 열림", "access": "{a}: 앞 공간 {mm}mm ({why})",
-        "reach": "{a}: 문에서 폭 {mm:,}mm 통로로 걸어갈 수 있음", "window": "{a}: 창문{i} 안 가림", "fixture": "{b} ↔ {a}: 가려지지 않음",
+        "reach": "{a}: 문에서 폭 {mm:,}mm 통로로 걸어갈 수 있음", "window": "{a}: 창문{i} 안 가림", "doorway": "문{i}: 지나갈 폭 {mm:,}mm 확보", "fixture": "{b} ↔ {a}: 가려지지 않음",
         "access_why": "사용 공간", "spare": "{m:,}mm 여유", "short": "{m:,}mm 부족", "narrow": "가장 좁은 곳 약 {w:,}mm", "sealed": "들어갈 길이 막힘",
         "sum_inside": "가구 {n}개 모두 벽 안에 들어감", "sum_ceiling": "가구 {n}개 모두 천장에 닿지 않음", "sum_hit": "가구 {n}쌍 겹침 없음", "sum_swing": "나머지 가구는 문 열림에 걸리지 않음",
         "sum_reach": "나머지 가구까지 폭 {m:,}mm 이상 통로 확보", "sum_window": "나머지 가구는 창을 가리지 않음",
@@ -77,13 +78,14 @@ T = {
         "s_conflict": "지금 치수로는 들어가지 않아요. 배치나 제품을 바꿔야 해요.",
         "h_room": "방", "h_first": "먼저 잴 곳", "h_conf": "안 맞는 곳", "h_tight": "추정이 맞아야 들어가는 곳", "h_ok": "통과", "h_note": "참고",
         "t_first": "| 잴 곳 | 현재 값 | 필요한 값 | 모자라면 |\n|---|---:|---:|---|", "t_first_max": "| 잴 곳 | 현재 값 | 필요한 값 | 벗어나면 |\n|---|---:|---:|---|", "atleast": "{v:,}mm 이상", "atmost": "{v:,}mm 이하", "within": "{now:,}mm에서 {v:,}mm 이내",
-        "h_size": "제품을 고를 때", "grow": "{a}: 지금 넣은 크기보다 {v:,}mm까지 커도 됨",
+        "h_size": "제품을 고를 때", "grow": "{a}: 지금 넣은 크기보다 {v:,}mm까지 커도 됨", "less": "{a}: 지금 넣은 크기보다 {v:,}mm 넘게 작으면 안 됨",
         "open": "빈 바닥 {p}%", "spot": "다른 걸 더 놓을 수 있는 가장 큰 자리 {w:,} × {d:,}mm", "worst": "{a}, 오차가 최대면 {b}", "worst_only": "오차가 최대면 {b}",
         "width": "방 가로", "depth": "방 세로", "long_width": "방 가로 (왼쪽 벽~오른쪽 벽)", "long_depth": "방 세로 (앞벽~맞은편 벽)", "win_width": "방 가로 (창문 벽 길이)", "win_depth": "방 세로 (창문 벽~맞은편 벽)", "height": "천장 높이", "leaf": "방문{i} 폭", "sill": "창문{i} 창턱 높이", "item": "{a} 실제 크기",
-        "pane_width": "창문{i} 폭", "pane_height": "창문{i} 높이", "hinge": "방문{i} 위치", "from": "창문{i} 위치", "at": "{b} 위치", "hinge_full": "문 경첩 쪽 끝", "from_full": "창이 시작하는 곳", "at_full": "가운데",
+        "door_height": "방문{i} 높이", "pane_width": "창문{i} 폭", "pane_height": "창문{i} 높이", "hinge": "방문{i} 위치", "from": "창문{i} 위치", "at": "{b} 위치", "hinge_full": "문 경첩 쪽 끝", "from_full": "창이 시작하는 곳", "at_full": "가운데",
         "along": "{a} ({wall}~{what})", "wall_near": "왼쪽 벽", "wall_left": "앞벽",
         "n_unproven": "{a}: 제조사 규격으로 적혀 있지만 spec_url이 없어 추정치(±{t:g}mm)로 계산",
         "n_access": "{a}: 사용 공간이 지정되지 않아 여닫기·앉는 공간은 검사하지 않음",
+        "n_on": "{a}: 아랫면이 {b} 윗면과 딱 맞음. 지금은 그 높이로 벽에 고정된 것으로 계산함. 위에 올려둔 거라면 \"on\": \"{id}\"를 적어야 함",
         "n_power": "{b}: {a} 뒤에 놓임. 플러그가 들어갈 틈 확인",
         "n_nodoor": "room.json에 문이 없어 문 열림과 통로는 검사하지 않음",
         "n_exact": "오차를 적지 않은 문·창문·스위치 위치와 창문 크기는 적힌 그대로 계산함. 사진에서 읽은 값이면 오차를 함께 적어야 함",
@@ -154,11 +156,15 @@ def checks(L, kinds=None, quick=False):
         for b in L.boxes:
             for i, a in enumerate(b.item.access):
                 free = L.gap_to_wall(b, a["side"])
+                side = roomspec.SIDE[a["side"]]
                 for o in L.boxes:
                     if o is b or o.item.movable or o.zlo > 1900 or o.z1 <= under(b, o) + 1e-6:
                         continue
-                    x0, x1, y0, y1 = L.zone(b, a["side"], 1e5)
-                    if spread(x0, x1, o.x0, o.x1) < -1 and spread(y0, y1, o.y0, o.y1) < -1:
+                    # In front of it is whatever reaches beyond its face at its smallest. Something that stands on it counts
+                    # only if it already sticks out at the size entered.
+                    face = (b.core if b.item.id in S.above.get(o.item.id, ()) else b.inner)[side]
+                    beyond = face - o.rect[side] if side % 2 == 0 else o.rect[side] - face
+                    if beyond > 1 and spread(*across(b.rect, side), *across(o.rect, side)) < -1:
                         free = min(free, max(0, {"near": b.y0 - o.y1, "far": o.y0 - b.y1, "left": b.x0 - o.x1, "right": o.x0 - b.x1}[a["side"]]))
                 out.append(Check("access", f"{b.item.id}|{i}", free >= a["mm"] - ROUNDING, free - a["mm"], [b.item.id],
                                  a=b.item.name, mm=f"{a['mm']:,}", why=a.get("why")))
@@ -172,6 +178,11 @@ def checks(L, kinds=None, quick=False):
                 if b.item.access:
                     w = max(widest(L, width, b, a) for a in b.item.access)
                     out.append(Check("reach", b.item.id, w >= S.path_mm - CELL / 2, w - S.path_mm, [b.item.id], a=b.item.name, mm=round(S.path_mm)))
+    if want("doorway"):
+        for i, d in enumerate(L.doors):
+            if d["opens"] != "in" and L.boxes:  # a door that opens into the room is covered by its swing
+                need, stuck = passable(L, d)
+                out.append(Check("doorway", str(i), not stuck, None, stuck, i=nth(i, L.doors), mm=round(need)))
     if want("window"):
         for i, w in enumerate(L.windows):
             for b in L.boxes:
@@ -188,6 +199,37 @@ def checks(L, kinds=None, quick=False):
                 elif covered and kinds is None:
                     out.append(Check("power", f"{i}|{b.item.id}", True, None, [], a=b.item.name, b=f["label"]))
     return out
+
+
+def across(rect, side):
+    """The extent of a footprint along the face at this index."""
+    return rect[2:] if side < 2 else rect[:2]
+
+
+def passable(L, d):
+    """Can a person step through a doorway that no door leaf keeps clear? (width needed, ids of the items in the way)
+
+    Wherever the door sits within its tolerance, one free stretch of the wall has to overlap the opening by the width
+    of the path. For one stretch those positions are an interval, so it is enough to see whether the intervals join up.
+    """
+    path = L.spec.path_mm
+    at = lambda hinge: sorted((hinge, hinge + d["dir"] * d["narrow"]))
+    lo, hi = at(d["hinge"])
+    need, t = min(path, hi - lo), d["slack"]
+    end = max(L.wall_length(d["wall"]), hi + t)  # the wall is at least long enough for its own door
+    front = [(u0, u1, b.item.id) for b in L.boxes if not b.item.movable and b.zlo < 1900 and b.z1 > 100 for u0, u1, v0, _ in [on_wall(L, b, d["wall"])] if v0 < path - ROUNDING]
+    pos, stretches = 0.0, []
+    for u0, u1, _ in sorted(front) + [(end, math.inf, "")]:
+        if u0 - pos >= need - ROUNDING:
+            stretches.append((pos + need - hi, u0 - need - lo))
+        pos = max(pos, u1)
+    reached, any_way = -t, False
+    for a, b in stretches:  # already in order along the wall
+        if a <= reached + ROUNDING and b >= reached - ROUNDING:
+            reached, any_way = max(reached, b), True
+    if any_way and reached >= t - ROUNDING:
+        return need, []
+    return need, [i for u0, u1, i in front if u1 > lo - t and u0 < hi + t]
 
 
 def on_wall(L, b, wall):
@@ -264,12 +306,17 @@ def _search(L, solid):
 def standing(L, b, a):
     """Floor where a person stands to use one side of an item.
 
-    It is as wide as the item at the size entered, and reaches as far out as it would in front of the largest
+    It is as wide as the item at its smallest (but at least two grid cells), and reaches as far out as it would in front of the largest
     size the item may have. A larger item then only takes floor away, which makes the largest size the worst case.
     """
     side = a["side"]
     depth = max(a["mm"], L.spec.path_mm / 2 + 2 * CELL) + (0 if side in b.item.place else b.item.tol)
     (x0, x1, y0, y1), (X0, X1, Y0, Y1) = b.core, b.rect
+    slim = lambda lo, hi, LO, HI: (lo, hi) if hi - lo >= min(2 * CELL, HI - LO) else ((LO + HI) / 2 - min(CELL, (HI - LO) / 2), (LO + HI) / 2 + min(CELL, (HI - LO) / 2))
+    if side in ("near", "far"):
+        x0, x1 = slim(*b.inner[:2], x0, x1)
+    else:
+        y0, y1 = slim(*b.inner[2:], y0, y1)
     return {"near": (x0, x1, y0 - depth, Y0), "far": (x0, x1, Y1, y1 + depth), "left": (x0 - depth, X0, y0, y1), "right": (X1, x1 + depth, y0, y1)}[side]
 
 
@@ -418,6 +465,20 @@ def terms(L, side, reach, walk=False):
         for b in L.boxes[i + 1:]:
             if across(a, b) <= reach and spread(a.zlo, a.z1, b.zlo, b.z1) <= grow:
                 out += [lo(a) - hi(b), lo(b) - hi(a), lo(a) - hi(b) + CHAIR_TUCK, lo(b) - hi(a) + CHAIR_TUCK]
+    in_front = [b for b in L.boxes if not b.item.movable and b.zlo < 1900 and b.z1 > 100]
+    for d in L.doors:
+        if d["opens"] == "in":
+            continue
+        if d["wall"] in (low, high):
+            out += [inward(b, d["wall"]) - S.path_mm for b in in_front]
+            continue
+        e0, e1 = sorted((d["hinge"], d["hinge"] + d["dir"] * d["narrow"]))
+        need = min(S.path_mm, e1 - e0)
+        for t in (-d["slack"], d["slack"]):
+            out += [v for b in in_front for v in (lo(b) - need - e0 - t, e1 + t - need - hi(b))]
+        ends = [(0.0, 0.0)] + [(lo(b), hi(b)) for b in in_front] + [(size, size), (e1 + d["slack"],) * 2]
+        # A free stretch may become too narrow, or stop joining the next one.
+        out += [v for a in ends for b in ends if a is not b for v in (b[0] - a[1] - need, b[0] - a[1] - 2 * need + (e1 - e0))]
     for b in L.boxes:
         for a in b.item.access:
             if a["side"] in (low, high):
@@ -426,9 +487,9 @@ def terms(L, side, reach, walk=False):
                 if o is b or o.item.movable:
                     continue
                 if a["side"] == low:
-                    out += [lo(o) - lo(b) + 1, lo(b) - hi(o) - a["mm"]]
+                    out += [lo(o) - f[2 * ax] + 1 for f in (b.inner, b.core)] + [lo(b) - hi(o) - a["mm"]]
                 elif a["side"] == high:
-                    out += [hi(b) - hi(o) + 1, lo(o) - hi(b) - a["mm"]]
+                    out += [f[2 * ax + 1] - hi(o) + 1 for f in (b.inner, b.core)] + [lo(o) - hi(b) - a["mm"]]
                 else:
                     out += [lo(b) - hi(o) + 1, lo(o) - hi(b) + 1]
     for d in L.doors:
@@ -487,7 +548,7 @@ def evaluate(spec):
     stand_in = {k[0]: k[2] for k in both}
     # A: everything that crowds the room. B: everything that narrows the way in.
     A = {**worst(lambda n, nom, far: not n.startswith("doors") or far > nom), **worst(lambda n, nom, far: n.startswith("windows") and far < nom), **stand_in}
-    B = {**worst(lambda n, nom, far: not n.startswith(("doors", "windows")) or (n.startswith("doors") and far < nom)), **{n: v for n, v in stand_in.items() if n.startswith("doors")}}
+    B = {**worst(lambda n, nom, far: not n.startswith(("doors", "windows")) or (n.startswith("doors") and far < nom)), **{n: v for n, v in stand_in.items() if n.startswith("doors") or n.endswith(".less")}}
     ends = {k: (spec.room[k].mm - spec.room[k].tol, spec.room[k].mm + spec.room[k].tol) for k in ("width", "depth")}
     grid = lambda over: [[{**over, "room.width": w, "room.depth": d} for d in critical(spec, "room.depth", *ends["depth"], over)]
                          for w in critical(spec, "room.width", *ends["width"], over)]
@@ -559,7 +620,7 @@ def evaluate(spec):
             continue
         status, blame, bad = "fits", [], None
         # Chairs get pushed around; a tight chair is covered by the access zone beside it.
-        loose = c.kind == "hit" and any(i.movable for i in spec.items if i.id in c.items)
+        loose = c.kind == "hit" and {i.category for i in spec.items if i.id in c.items} in ({"chair", "desk"}, {"chair", "table"}, {"chair"})
         if not c.ok:
             status = "conflict"
         elif not loose and any(not x.ok for x in seen):
@@ -676,7 +737,7 @@ def length_name(spec, t, name, full=False):
         return t["item"].format(a=next(i.name for i in spec.items if i.id == name[10:]))
     group, i, field = name[:name.index("[")], int(name[name.index("[") + 1:name.index("]")]), name[name.index(".") + 1:]
     things = getattr(spec, group)
-    label = t[{"width": "pane_width", "height": "pane_height"}.get(field, field)].format(i=nth(i, things), b=things[i].get("label"))
+    label = t[{"width": "pane_width", "height": "door_height" if group == "doors" else "pane_height"}.get(field, field)].format(i=nth(i, things), b=things[i].get("label"))
     if full and field in ("hinge", "from", "at"):
         return t["along"].format(a=label, wall=t["wall_near" if things[i]["wall"] in ("near", "far") else "wall_left"], what=t[field + "_full"])
     return label
@@ -706,7 +767,7 @@ def both_margins(spec, t, r):
 
 
 def size_text(spec, t, m):
-    return t["grow"].format(a=next(i.name for i in spec.items if i.id == m["length"][10:]), v=int(m["limit"]))
+    return t["less" if m["sense"] == "smaller" else "grow"].format(a=next(i.name for i in spec.items if i.id == m["length"][10:]), v=int(m["limit"]))
 
 
 def need_text(t, m):
@@ -718,6 +779,7 @@ def notes(spec, res):
     out = [t["n_unproven"].format(a=i.name, t=i.tol) for i in spec.items if i.unproven]
     out += [t["n_access"].format(a=i.name) for i in spec.items if not i.access and i.category in ("desk", "bed", "wardrobe", "table", "sofa")]
     out += [t["n_power"].format(**c.words) for c in res["power"]]
+    out += [t["n_on"].format(a=a.name, b=b.name, id=b.id) for a, b in spec.touching]
     low = spec.room["height"].mm - spec.room["height"].tol
     for i in spec.items:  # a tall cabinet built lying down swings through its diagonal when it is stood up
         w, d, h = i.size
@@ -732,12 +794,15 @@ def passed_lines(spec, res):
     """One line per kind of check, naming its tightest case."""
     t, ok = words(spec), [r["check"] for r in res["rows"] if r["status"] == "fits"]
     out = []
-    for kind in ("inside", "ceiling", "hit", "swing", "window", "reach"):
+    for kind in ("inside", "ceiling", "hit", "swing", "doorway", "window", "reach"):
         group = [c for c in ok if c.kind == kind]
         if not group:
             continue
         if kind in ("inside", "ceiling", "hit") and any(r["status"] != "fits" for r in res["rows"] if r["check"].kind == kind):
             continue  # "all of them" would be untrue, and the failures are listed above
+        if kind == "doorway":
+            out += [say(t, c) for c in group]
+            continue
         line = t["sum_" + kind].format(n=len(group), m=round(spec.path_mm))
         tight = min((c for c in group if c.kind in ("ceiling", "swing", "window") and not math.isinf(c.margin)), key=lambda c: c.margin, default=None)
         out.append(line + (f" ({say(t, tight).split(':')[0]}: {margin_text(spec, t, tight)})" if tight else ""))
@@ -806,7 +871,7 @@ def report_json(spec, res):
     return {"name": spec.name, "verdict": res["verdict"], "summary": t["s_" + res["verdict"]], "items": res["items"], "space": res["space"],
             "measure_first": [{"length": m["length"], "label": length_name(spec, t, m["length"], True), "now": m["now"], "limit": m["limit"], "sense": m["sense"],
                                "need": need_text(t, m), "because": say(t, m["because"])} for m in res["measure_first"]],
-            "product_limits": [{"item": m["length"][10:], "max_extra_mm": m["limit"], "text": size_text(spec, t, m)} for m in res["sizes"]],
+            "product_limits": [{"item": m["length"][10:], "max_smaller_mm" if m["sense"] == "smaller" else "max_extra_mm": m["limit"], "text": size_text(spec, t, m)} for m in res["sizes"]],
             "checks": [{"id": r["check"].id, "status": r["status"], "text": say(t, r["check"]), "margin": None if r["check"].margin is None or math.isinf(r["check"].margin) else round(r["check"].margin),
                         "detail": both_margins(spec, t, r), "items": r["check"].items, "depends_on": list(dict.fromkeys(b["length"] for b in r["blame"]))} for r in res["rows"]],
             "notes": notes(spec, res)}

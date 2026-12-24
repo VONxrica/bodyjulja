@@ -13,6 +13,8 @@ SOURCES = ("measured", "manufacturer", "estimated")
 # How wrong a number may be when room.json does not say. Estimates from a camera
 # are rarely better than this; calibrate.py reports a tighter figure when it can.
 DEFAULT_TOL = {"measured": 10, "manufacturer": 5, "estimated": 100}
+SIDE = {"left": 0, "right": 1, "near": 2, "far": 3}  # which entry of (x0, x1, y0, y1) faces that wall
+DOOR_TOP = 50.0  # mm a door may be higher than entered
 ROOM_ESTIMATE_TOL = {"width": 200, "depth": 200, "height": 100}
 
 
@@ -120,7 +122,7 @@ def _source(d, where):
 
 CATEGORIES = ("desk", "table", "bed", "wardrobe", "shelf", "chair", "sofa", "monitor", "pc", "other")
 FIXTURES = ("switch", "thermostat", "intercom", "panel", "power", "comms")
-ITEM_FIELDS = ("id", "name", "category", "brand", "model", "size", "source", "spec_url", "tol", "place", "facing", "access", "z", "owned", "price")
+ITEM_FIELDS = ("id", "name", "category", "brand", "model", "size", "source", "spec_url", "tol", "place", "facing", "access", "z", "on", "owned", "price")
 
 
 class Item:
@@ -128,6 +130,8 @@ class Item:
         self.raw = raw
         self.id = str(_need(_only(raw, ITEM_FIELDS, where), "id", where))
         where = f"furniture \"{self.id}\""
+        if not self.id or set(self.id) & set("|.[]"):
+            raise SpecError(f"{where}: an id cannot be empty or contain | . [ ]; use letters, digits and -")
         self.name = raw.get("name", self.id)
         self.category = raw.get("category", "other")
         if self.category not in CATEGORIES:
@@ -147,6 +151,9 @@ class Item:
             raise SpecError(f"{where}: place needs one of left/right and one of near/far, e.g. {{\"right\": 30, \"far\": 50}}")
         self.place = {k: _num(self.place, k, f"{where} place") for k in self.place}
         self.z = _num(raw, "z", where, 0, least=0)
+        self.on = raw.get("on")
+        if self.on is not None and not isinstance(self.on, str):
+            raise SpecError(f"{where}: on must be the id of the item it stands on")
         self.access = raw.get("access", [])
         if not isinstance(self.access, list):
             raise SpecError(f"{where}: access must be a list, e.g. [{{\"side\": \"near\", \"mm\": 600}}]")
@@ -189,7 +196,7 @@ class Spec:
         if self.lang not in ("en", "ko"):
             raise SpecError(f"room.json: lang must be en or ko, got {self.lang!r}")
         self.currency = raw.get("currency", "KRW")
-        self.path_mm = _num(_only(raw.get("rules", {}), ("path",), "rules"), "path", "rules", 500, above=0)
+        self.path_mm = _num(_only(raw.get("rules", {}), ("path",), "rules"), "path", "rules", 500, least=300)
         room = _only(_need(raw, "room", "room.json"), ("width", "depth", "height", "skirting", "source"), "room")
         src = _source(room, "room")
         self.room = {k: _dim(_need(room, k, "room"), f"room.{k}", src, ROOM_ESTIMATE_TOL[k]) for k in ("width", "depth", "height")}
@@ -213,6 +220,7 @@ class Spec:
             self.doors.append({"wall": wall, "hinge": hinge, "pos": pos, "opens": opens, "dir": 1 if latch > hinge else -1,
                                "leaf": _dim({"mm": abs(latch - hinge), "source": s, **({"tol": d["tol"]} if "tol" in d else {})}, w, s, 50),
                                "height": _num(d, "height", w, 2050, above=0), "source": s})
+            self.doors[-1]["top_tol"] = 0.0 if s == "measured" and "height" in d else DOOR_TOP  # rarely measured, so only a tape makes it exact
         for i, d in enumerate(_each(raw, "windows")):
             w = f"windows[{i}]"
             _only(d, ("wall", "from", "width", "sill", "height", "source"), w)
@@ -236,6 +244,12 @@ class Spec:
                 raise SpecError(f"{w}: at ({at:g}) is beyond the end of the {wall} wall ({length(wall):g})")
             self.fixtures.append({"wall": wall, "at": at, "pos": pos, "z": _num(d, "z", w, least=0), "kind": kind, "label": d.get("label", kind), "source": _source(d, w)})
         self.items = [Item(d, f"furniture[{i}]") for i, d in enumerate(_each(raw, "furniture"))]
+        ids = [it.id for it in self.items]
+        dup = {i for i in ids if ids.count(i) > 1}
+        if dup:
+            raise SpecError(f"furniture ids must be unique, repeated: {', '.join(sorted(dup))}")
+        for it in self.items:
+            self._stand(it, {i.id: i for i in self.items}, ())
         for it in self.items:
             if it.built_in:
                 it.size[2] = self.room["height"].mm - it.z
@@ -243,21 +257,51 @@ class Spec:
                     raise SpecError(f"furniture \"{it.id}\": z ({it.z:g}) is above the ceiling")
             elif it.on_floor:  # it cannot get closer to a wall than the skirting lets it
                 it.place = {k: max(v, self.skirting) for k, v in it.place.items()}
-        ids = [it.id for it in self.items]
-        dup = {i for i in ids if ids.count(i) > 1}
-        if dup:
-            raise SpecError(f"furniture ids must be unique, repeated: {', '.join(sorted(dup))}")
         self.supports = self._supports()
+        self.touching = self._touching()
         self.above = {}  # id: everything it stands on, directly or through something else
         for it, under in self.supports:
             self.above[it.id] = {s.id for s in under} | {x for s in under for x in self.above.get(s.id, ())}
 
+    def _touching(self):
+        """[(item, other)]: the item starts where the other one ends, but nothing says that it stands on it."""
+        W, D = self.room["width"].mm, self.room["depth"].mm
+        boxes, known = [Box(it, W, D, 0.0) for it in self.items if not it.built_in], {it.id for it, _ in self.supports}
+        return [(a.item, s.item) for a in boxes for s in boxes if a.item.id not in known and s is not a and s.item.tol and abs(s.z1 - a.z0) <= 1
+                and min(a.x1, s.x1) - max(a.x0, s.x0) > 1 and min(a.y1, s.y1) - max(a.y0, s.y0) > 1]
+
+    def _stand(self, it, by_id, seen):
+        """Put an item that names its support on top of it."""
+        if it.on is None:
+            return
+        where = f"furniture \"{it.id}\""
+        if it.on not in by_id or by_id[it.on].built_in or it.built_in:
+            raise SpecError(f"{where}: on must be the id of another item, not built in; got {it.on!r}")
+        if it.on == it.id or it.on in seen:
+            raise SpecError(f"{where}: these items stand on each other in a circle")
+        under = by_id[it.on]
+        self._stand(under, by_id, (*seen, it.id))
+        top = under.z + under.size[2]
+        if "z" in it.raw and abs(it.z - top) > 1:
+            raise SpecError(f"{where}: z is {it.z:g}, but the top of \"{it.on}\" is at {top:g}. Leave z out.")
+        it.z = top
+
     def _supports(self):
-        """[(item, the items it stands on)], lowest first. Something at desk height beside the desk hangs on the wall."""
+        """[(item, the items it stands on)], lowest first.
+
+        Only what says so with `on`, and screens and computers, which never hang at exactly the height of a desk by
+        chance. A wall cabinet that starts where the fridge ends stays where it is when the fridge is taller.
+        """
         W, D = self.room["width"].mm, self.room["depth"].mm
         boxes, out = [Box(it, W, D, 0.0) for it in self.items], []
         for a in sorted(boxes, key=lambda b: b.z0):
-            under = [s.item for s in boxes if s is not a and abs(s.z1 - a.z0) <= 1
+            if a.item.on is not None:
+                s = next(b for b in boxes if b.item.id == a.item.on)
+                if min(a.x1, s.x1) - max(a.x0, s.x0) <= 0 or min(a.y1, s.y1) - max(a.y0, s.y0) <= 0:
+                    raise SpecError(f"furniture \"{a.item.id}\": it is on \"{a.item.on}\", but its place is not above it")
+                out.append((a.item, [s.item]))
+                continue
+            under = [] if a.item.category not in ("monitor", "pc") else [s.item for s in boxes if s is not a and not s.item.built_in and abs(s.z1 - a.z0) <= 1
                      and min(a.x1, s.x1) - max(a.x0, s.x0) > 1 and min(a.y1, s.y1) - max(a.y0, s.y0) > 1]
             if under:
                 out.append((a.item, under))
@@ -278,6 +322,7 @@ class Spec:
             leaf = d["leaf"]
             out += [(f"doors[{i}].leaf", leaf.mm, leaf.mm + leaf.tol, d["source"])] if d["opens"] == "in" else []
             out += [(f"doors[{i}].leaf", leaf.mm, max(leaf.mm - leaf.tol, 0.0), d["source"])]
+            out += [(f"doors[{i}].height", d["height"], d["height"] + d["top_tol"], "estimated")] if d["opens"] == "in" else []
         for i, w in enumerate(self.windows):
             out += [(f"windows[{i}].sill", w["sill"].mm, w["sill"].mm + s * w["sill"].tol, w["sill"].source) for s in (-1, 1)]
             out += [(f"windows[{i}].{k}", w[d].mm, w[d].mm + w[d].tol, w[d].source) for k, d in (("width", "wide"), ("height", "tall"))]
@@ -291,11 +336,15 @@ class Spec:
 
         `slack` lets a position be anywhere within that distance at once: the window is drawn wider, the door
         sweeps a wider strip, and only the part of the doorway that is open wherever the door sits counts.
-        `sill_hi` raises the top of a window while `sill` lowers its bottom.
+        `sill_hi` raises the top of a window while `sill` lowers its bottom. `narrow` is the least a door leaves open
+        while `leaf` is the most it sweeps. `less` lets an item be smaller than entered as well as larger: that never
+        makes it collide, but it uncovers what stands behind its front and lowers what stands on it.
         """
         out = [(f"windows[{i}].sill_hi", w["sill"].mm, w["sill"].mm + w["sill"].tol, w["sill"].source, f"windows[{i}].sill", "max") for i, w in enumerate(self.windows)]
         for group, field in (("doors", "hinge"), ("windows", "from"), ("fixtures", "at")):
             out += [(f"{group}[{i}].slack", 0.0, d["pos"].tol, d["pos"].source, f"{group}[{i}].{field}", "within") for i, d in enumerate(getattr(self, group))]
+        out += [(f"doors[{i}].narrow", d["leaf"].mm, max(d["leaf"].mm - d["leaf"].tol, 0.0), d["source"], f"doors[{i}].leaf", "min") for i, d in enumerate(self.doors)]
+        out += [(f"furniture.{it.id}.less", 0.0, it.tol, it.source, f"furniture.{it.id}", "smaller") for it in self.items]
         return [k for k in out if k[1] != k[2]]
 
     def layout(self, over=None):
@@ -304,19 +353,31 @@ class Spec:
 
 
 class Box:
-    """One placed item as an axis-aligned box."""
+    """One placed item as an axis-aligned box.
 
-    def __init__(self, item, W, D, grow, lift=0.0):
+    The box itself is the item at its largest. `inner` holds its faces at the smallest, `less` below the size entered.
+    """
+
+    def __init__(self, item, W, D, grow, lift=0.0, less=0.0, drop=0.0):
         self.item = item
         w, d, h = (v + grow for v in item.size)
         dx, dy = (w, d) if item.facing in ("near", "far") else (d, w)
-        p = item.place
+        p, z = item.place, item.z
+        gx, gy = (0, grow) if "left" in p else (grow, 0), (0, grow) if "near" in p else (grow, 0)
+        if item.built_in and grow:  # nobody can put a column where the plan says: its place and underside are as uncertain as its size
+            # The near edge moves by the error in the place, the far edge by that and the error in the size.
+            q, z = {k: max(v - grow, 0.0) for k, v in p.items()}, max(z - grow, 0.0)
+            (near_x, far_x), (near_y, far_y) = (next((p[k] - q[k], 2 * grow if p[k] else grow) for k in pair if k in p) for pair in (("left", "right"), ("near", "far")))
+            dx, dy, p = dx - grow + near_x + far_x, dy - grow + near_y + far_y, q
+            gx, gy = (near_x, far_x) if "left" in p else (far_x, near_x), (near_y, far_y) if "near" in p else (far_y, near_y)
         self.x0 = p["left"] if "left" in p else W - p["right"] - dx
         self.y0 = p["near"] if "near" in p else D - p["far"] - dy
         self.x1, self.y1 = self.x0 + dx, self.y0 + dy
-        gx, gy = (0, grow) if "left" in p else (grow, 0), (0, grow) if "near" in p else (grow, 0)
         self.core = self.x0 + gx[0], self.x1 - gx[1], self.y0 + gy[0], self.y1 - gy[1]  # its footprint at the size entered
-        self.zlo, self.z0 = item.z, item.z + lift  # zlo: where its underside is if nothing below it turns out taller
+        a, b, c, d = self.core
+        left, near = "left" in p, "near" in p
+        self.inner = (a if left else min(a + less, b)), (max(b - less, a) if left else b), (c if near else min(c + less, d)), (max(d - less, c) if near else d)
+        self.zlo, self.z0 = z - drop, z + lift  # its underside at the lowest and at the highest
         self.z1 = self.z0 + h
 
     @property
@@ -333,8 +394,11 @@ class Layout:
         lift = {}  # what stands on a desk goes up with it when the desk is taller than entered
         for it, under in spec.supports:
             lift[it.id] = max(grow[s.id] + lift.get(s.id, 0.0) for s in under)
-        self.boxes = [Box(it, self.W, self.D, grow[it.id], lift.get(it.id, 0.0)) for it in spec.items]
-        self.doors = [dict(d, leaf=get(f"doors[{i}].leaf", d["leaf"]), hinge=over.get(f"doors[{i}].hinge", d["hinge"]), slack=over.get(f"doors[{i}].slack", 0.0))
+        less, drop = {it.id: over.get(f"furniture.{it.id}.less", 0.0) for it in spec.items}, {}
+        for it, under in spec.supports:
+            drop[it.id] = max(less[s.id] + drop.get(s.id, 0.0) for s in under)
+        self.boxes = [Box(it, self.W, self.D, grow[it.id], lift.get(it.id, 0.0), less[it.id], drop.get(it.id, 0.0)) for it in spec.items]
+        self.doors = [dict(d, height=over.get(f"doors[{i}].height", d["height"]), leaf=get(f"doors[{i}].leaf", d["leaf"]), narrow=min(get(f"doors[{i}].leaf", d["leaf"]), over.get(f"doors[{i}].narrow", math.inf)), hinge=over.get(f"doors[{i}].hinge", d["hinge"]), slack=over.get(f"doors[{i}].slack", 0.0))
                       for i, d in enumerate(spec.doors)]
         for d in self.doors:
             a, b = d["hinge"], d["hinge"] + d["dir"] * d["leaf"]

@@ -55,7 +55,7 @@ Take a line in the room, $`X(s)=A+s\,d`$. Its picture for $`s\to\infty`$ tends t
 \left(c_x+f\,\frac{A_1+s d_1}{A_3+s d_3},\;\dots\right)\;\longrightarrow\;\left(c_x+f\,\frac{d_1}{d_3},\;c_y+f\,\frac{d_2}{d_3}\right).
 ```
 
-$`A`$ has dropped out. **All parallel lines run to the same pixel $`v`$**, their vanishing point, and $`r(v)`$ is parallel to $`d`$. In a picture, the ceiling edge and the floor edge of one wall are enough to find it: intersect them.
+$`A`$ has dropped out. (This needs $`d_3\neq0`$: lines parallel to the picture itself stay parallel in it and do not meet.) **All parallel lines run to the same pixel $`v`$**, their vanishing point, and $`r(v)`$ is parallel to $`d`$. In a picture, the ceiling edge and the floor edge of one wall are enough to find it: intersect them.
 
 If $`d`$ is horizontal, then $`r(v)\cdot u=0`$. The pixels with $`r(p)\cdot u=0`$ form a line, the **horizon**. The ray through such a pixel stays at the height of the lens forever. So the horizon crosses every object in the picture at the height of the lens, no matter how far away the object is. That one fact is what lets a person measure a wall they are not touching.
 
@@ -94,6 +94,8 @@ A pixel on a wall that stands on the floor line through $`A,B`$: the wall has th
 ```math
 X=\frac{n\cdot A}{n\cdot r(p)}\,r(p).
 ```
+
+Here too the factor in front of $`r(p)`$ must be positive: a pixel beyond the point where the wall meets the horizon would lie behind the lens, and is refused.
 
 Distances between two such points give widths, depths, the size of a window, its sill, and how far it is from the corner of the wall.
 
@@ -137,17 +139,21 @@ There is no closed formula for the error of all this that would survive real cas
 | focal length unknown | log-normal around 26 mm, $`\sigma=10\%`$ |
 | focal length stated by the photo file | log-normal, $`\sigma=3\%`$ |
 | roll, if no vertical edge is given | normal, $`\sigma=1.5°`$ |
+| horizon given as a single row of the picture | normal, $`\sigma=1\%`$ of the long side |
+| focal length given in pixels | log-normal, $`\sigma=2\%`$ |
 | height of the person, shoes | uniform over the stated range |
+
+`click_px` in a shot replaces the 0.25%.
 
 The click error was measured rather than guessed: over 132 points that agents picked in rendered photos, room corners and the person were off by 2.1 px (root mean square, per axis), at most 6.9 px. The simulation uses 4.
 
-Let $`L_0`$ be the undisturbed result and $`L_1,\dots,L_{1500}`$ the runs. The stated tolerance is
+Let $`L_0`$ be the undisturbed result rounded to 10 mm, which is the number that gets printed, and $`L_1,\dots,L_{1500}`$ the runs. The stated tolerance is
 
 ```math
-\pm=\max\Bigl(Q_{0.95}\,|L_i-L_0|,\;\;0.035\,L_0,\;\;\text{largest disagreement between photos}\Bigr),
+\pm=\max\Bigl(Q_{0.95}\,|L_i-L_0|,\;\;0.035\,L_0,\;\;\text{largest distance of one photo's result from }L_0\Bigr),
 ```
 
-rounded up to 10 mm, where $`Q_{0.95}`$ is the value that 95% of the runs stay within. The 3.5% floor stands for what is not simulated (distortion, posture, skirting). Windows, doors and switches get at least 50 mm, the width of a frame.
+rounded up to 10 mm, where $`Q_{0.95}`$ is the value that 95% of the runs stay within. A run in which a disturbed point ends up beyond the horizon has no result and is left out; if that happens in more than 20% of the runs, the length is refused. The 3.5% floor stands for what is not simulated (distortion, posture, skirting). Windows, doors and switches get at least 50 mm, the width of a frame.
 
 **Several photos of one length** are averaged with weights $`w_j\propto1/\pm_j^2`$, again inside each run, so shared errors do not cancel by mistake.
 
@@ -161,7 +167,7 @@ with $`n`$ the unit normal in pixels, and does the same for lines whose ends are
 
 ## 10. Does the ± hold?
 
-The promise is about three lengths **at once**: ceiling, width and depth are all inside their ± in at least 95 of 100 rooms. [how-it-works.md](how-it-works.md#3-where-the--comes-from) has the table: 400 simulated photo pairs for each of 11 conditions, 97–100% joint coverage, and three conditions outside the promise where it falls to 70–88% (clicks off by 8 px, a 13 mm ultra-wide lens, a person standing 50 mm shorter than stated).
+The promise is about three lengths **at once**: ceiling, width and depth are all inside their ± in at least 95 of 100 rooms. [how-it-works.md](how-it-works.md#3-where-the--comes-from) has the table: 400 simulated photo pairs for each of 11 conditions, 97–100% joint coverage, and three conditions outside the promise where it falls to 69–88% (clicks off by 8 px, a 13 mm ultra-wide lens, a person standing 50 mm shorter than stated).
 
 With 400 trials, a coverage of 97% is known to about ±2 points. That is a test of the stated conditions, not a proof for every photo.
 
@@ -175,7 +181,7 @@ x_0=g\ \text{(from the left)}\qquad\text{or}\qquad x_0=W-g-w\ \text{(from the ri
 
 and the same for $`y`$ with $`D`$. So **every edge is a function of the form $`\alpha W+\beta`$ with $`\alpha\in\{0,1\}`$** in one direction, and of $`D`$ in the other. Section 13 rests on this.
 
-Oversize grows away from the wall the item is placed from. An item on a desk is lifted by the oversize of the desk. Things on the floor cannot get closer to a wall than the skirting, so a smaller gap is read as the skirting.
+A size error moves the edges on the side away from the wall the item is placed from. Built-in things such as columns are different: their ± also covers where they stand. The near edge can be off by ±, and the far edge by twice that, once for the place and once for the size. An item that stands on another one (`"on"`, or a screen or computer whose underside is exactly at the top of a desk) goes up and down with it. Everything else keeps its height: a wall cabinet does not move when the fridge below it turns out taller. Things on the floor cannot get closer to a wall than the skirting, so a smaller gap is read as the skirting.
 
 ## 12. The checks
 
@@ -186,15 +192,18 @@ Each check is a margin $`m`$ in millimetres; it passes when $`m\ge0`$. For two i
 | inside the walls | smallest distance to a wall, minus the skirting |
 | ceiling | $`H-z_1`$ |
 | overlap of two items | $`\max(\operatorname{gap}_x,\operatorname{gap}_y,\operatorname{gap}_z)`$: two boxes are apart if they are apart in one direction |
-| door swing | $`\sqrt{\max(a_0,0)^2+\max(v_0,0)^2}-\ell`$, for a leaf of width $`\ell`$ |
+| door swing (doors that open into the room) | $`\sqrt{\max(a_0,0)^2+\max(v_0,0)^2}-\ell`$, for a leaf of width $`\ell`$ |
+| doorway (sliding doors and doors that open outward) | a stretch of $`\min(p,\ell)`$ of the opening has nothing in front of it for $`p`$ mm into the room |
 | free space in front | distance to the next thing on that side, minus the space needed |
-| window | sill height minus top of the item, if it stands within 300 mm of the window |
-| switch | must not be covered by anything within 150 mm of the wall |
+| window | sill height minus top of the item, if it stands within 300 mm of the wall and beside the window |
+| switch | the patch of 80 × 120 mm around it must not be covered by anything within 150 mm of the wall |
 | way in | section 14 |
 
-**The door.** Put the hinge at the origin, the first axis along the wall towards the latch, the second into the room. The leaf sweeps the quarter disc of radius $`\ell`$. A box $`[a_0,a_1]\times[v_0,v_1]`$ that reaches into this quarter has its nearest point to the hinge at $`(\max(a_0,0),\max(v_0,0))`$. It touches the disc exactly when that point does.
+**The door.** Put the hinge at the origin, the first axis along the wall towards the latch, the second into the room. The leaf sweeps the quarter disc of radius $`\ell`$. A box $`[a_0,a_1]\times[v_0,v_1]`$ that reaches into this quarter has its nearest point to the hinge at $`(\max(a_0,0),\max(v_0,0))`$. It touches the disc exactly when that point does. If $`a_1\le0`$ or $`v_1\le0`$, the box does not reach into the quarter and the leaf misses it. Things that hang above the top of the door are left out.
 
-Chairs are pushed around, so they may slide up to 350 mm under a desk and do not count for the paths.
+**In front.** An item $`o`$ is in front of an item if it reaches beyond its front face and overlaps it sideways. It does not count if it is lower than the underside of that item (a chest below a wall cabinet), or hangs above 1,900 mm. Sideways overlaps of up to 1 mm are ignored here and at windows.
+
+Chairs are pushed around. They may slide up to 350 mm under a desk or table, and they do not count for free space and paths. Against anything else they are checked like all furniture. An armchair that stays where it is should be entered as `sofa`.
 
 ## 13. The verdict, and why it can be trusted
 
@@ -210,18 +219,20 @@ B=\prod_i\,[\,\ell_i-\pm_i,\;\ell_i+\pm_i\,].
 
 Trying the corners of $`B`$ is not enough. A pole placed from the right wall can pass a pole placed from the left one: apart in the smallest room, apart in the largest, touching in between. And sampling can miss a narrow band. So the box is reduced in two steps to finitely many points that decide it.
 
-**Step 1: lengths with one bad direction.** For fixed $`W,D`$, each margin of the first seven checks is monotone in every other length:
+**Step 1: everything but width and depth.** Fix $`W,D`$. For the first eight checks, one layout can stand for all others. It contains, for each item, two boxes: the largest one the ± allows and the smallest.
 
-- larger furniture brings every edge closer to everything on the side it grows to, and never opens a gap;
-- a lower ceiling, a wider door leaf, a wider or taller window only make margins smaller;
-- the sill hurts in both directions, but in two separate places: a lower sill at the bottom edge, a higher one at the top edge. Both can be put into one layout, bottom at its lowest and top at its highest;
-- a position along a wall with ± $`t`$: a window that may be anywhere in $`[s-t,s+t]`$ blocks an item exactly when the window widened by $`t`$ on both sides does. The same holds for a switch and for the strip a door sweeps. The union over all positions is again an interval, so widening is exact, not a rough bound.
+- Walls, ceiling, overlaps, door swing, windows and switches fail when something is in a place where it should not be. The true box of an item lies inside its largest box. So if the largest box is nowhere it should not be, neither is the true one.
+- Free space needs both boxes, because a *smaller* item can do harm as well: a chest of drawers that turns out 50 mm less deep stands behind the front of the cabinet above it, and that cabinet is now in the way. So whatever reaches beyond the face of the **smallest** box counts as in front, and the distance is measured from the face of the **largest** box. For the true face, which lies in between, the list of things in front can only be shorter and the distance only longer.
+- What stands on something of uncertain height is somewhere between its lowest underside and its highest top. The whole of that range is kept free, except towards the thing it stands on.
+- A doorway only gets worse with larger furniture and a narrower opening.
+- A lower ceiling, a wider door leaf, a wider or taller window only make margins smaller.
+- The sill hurts in both directions, but in two separate places: a lower sill at the bottom edge, a higher one at the top edge. Both can be put into one layout, bottom at its lowest and top at its highest.
+- A position along a wall with ± $`t`$: a window that may be anywhere in $`[s-t,s+t]`$ blocks an item exactly when the window widened by $`t`$ on both sides does. The same holds for a switch and for the strip a door sweeps. The union over all positions is again an interval, so widening is exact, not a rough bound.
+- For a doorway with position ± $`t`$, each free stretch of wall is good for an interval of door positions. The check passes if these intervals together cover $`[-t,t]`$.
 
-So for each $`(W,D)`$ one layout with everything at its bad end decides all these checks: it passes if and only if every layout in $`B`$ with this $`W,D`$ passes.
+So for each $`(W,D)`$: **if this one layout passes, every layout in $`B`$ with this $`W,D`$ passes.** The other direction can fail by a little, on the safe side, since the layout assumes an item to be too large and too small at once. Then the answer is "measure first" where "fits" would have been right.
 
-One exception is on the safe side: an item on a desk of uncertain height is counted from its lowest underside against everything but the desk itself, so no height in between is skipped.
-
-**Step 2: width and depth.** Now only $`W`$ and $`D`$ are left. By section 11 every quantity that a check compares with zero in the $`x`$ direction (an edge against an edge, an edge against a required distance, an edge against the hinge) has the form $`\alpha W+\beta`$. It is zero for at most one $`W`$. Collect all these values, $`W_1\lt\dots\lt W_n`$, inside the range.
+**Step 2: width and depth.** Now only $`W`$ and $`D`$ are left. By section 11 every quantity that a check compares with zero in the $`x`$ direction (an edge against an edge, an edge against a required distance, an edge against the hinge) has the form $`\alpha W+\beta`$ with $`\alpha\in\{-1,0,1\}`$. Either it does not depend on $`W`$ at all, or it is zero for exactly one $`W`$. Collect all these values, $`W_1\lt\dots\lt W_n`$, inside the range.
 
 > Between two neighbouring values no compared quantity changes sign. Every "is it on this side of that" has a fixed answer there, and so does each check that is built from such answers.
 
@@ -229,11 +240,13 @@ So it is enough to try the values $`W_j`$ themselves, both ends of the range, an
 
 The door needs one more word, since its margin contains a square root of both directions. For a door in the near or far wall, the first coordinate depends on $`W`$ and the second on $`D`$. Between critical values each is linear and does not change sign, so the squared distance is a sum of a function of $`W`$ and a function of $`D`$, each of them monotone on its interval. The minimum over a cell is at a corner of the cell, and all corners are tried.
 
-**How this was tested.** The proof covers the method; the program could still have a bug. So the program is run against brute force: 12,000 random rooms with up to 80 random points of $`B`$ each, and 3,000 rooms full of thin poles scanned in 3 mm steps. No layout inside $`B`$ contradicted a FITS. An earlier version, with the widening of step 1 switched off, was caught by the same scan.
+**What the proof does not say.** It is about the checks of section 12, in the model of section 17. One case is left out on purpose: something that stands *on* an item, such as a screen on a desk, counts as in front of it only if it already sticks out at the sizes entered, not if the desk turns out a little less deep.
+
+**How this was tested.** A proof can overlook a case, and a program can have a bug. Both happened. In v0.4.0 this section only spoke of larger furniture; a separate review looked for counterexamples and found ten kinds of layout that were wrongly called a fit, or could be ([changelog](../CHANGELOG.md)). They are fixed, and each has a test. The random test missed them because it only drew larger furniture. Now it draws the true size and position of everything, writes them into a new `room.json` as if measured exactly, and checks that room from scratch: 30,000 random rooms, 8,216 of them called a fit, up to 80 true versions of each, and no contradiction. On v0.4.0 the same test, adapted to its format, contradicts 26 of 1,059 fits. It also caught a mistake in the fixes themselves: the far edge of a column was first allowed to move by ± instead of twice that. Another 6,000 rooms full of thin poles, 2,442 of them fits, were scanned in 3 mm steps of the room width, for bands too narrow to be hit by chance. None was found.
 
 ## 14. The way in
 
-A person is a disc of diameter $`p=500`$ mm. Every item with an access side has to be reachable from a doorway.
+A person is a disc of diameter $`p=500`$ mm (at least 300, if changed). Every item with an access side has to be reachable from a doorway: the middle of the disc has to get to some point of the standing zone in front of one of its access sides. That zone is as wide as the item and as deep as the space it needs, but at least $`p/2+50`$ mm. If several sides are listed, one of them has to be reached, while the free space of section 12 is needed on all of them. In a niche narrower than the person, standing at its entrance counts, as long as that is within the zone.
 
 The floor is a grid of $`s=25`$ mm. $`\delta(q)`$ is the distance from grid point $`q`$ to the nearest obstacle (furniture, and walls beside the doorways). The best path to $`q`$ is the one whose narrowest spot is widest:
 
@@ -241,7 +254,7 @@ The floor is a grid of $`s=25`$ mm. $`\delta(q)`$ is the distance from grid poin
 w(q)=2\max_{\text{paths}}\;\min_{q'\in\text{path}}\delta(q').
 ```
 
-This is Dijkstra's algorithm with "add" and "minimum" replaced by "minimum" and "maximum". The report quotes $`w`$. For the thousands of what-if rooms only the answer "at least $`p`$ or not" is needed, so all cells with $`\delta\lt(p-s)/2`$ are closed and the rest is flooded from the doorways. Both give the same answer.
+This is Dijkstra's algorithm with "add" and "minimum" replaced by "minimum" and "maximum". The report quotes $`w+s/2`$, the middle of what the grid leaves open, and a path counts as wide enough from $`w\ge p-s`$. For the thousands of what-if rooms only the answer "at least $`p`$ or not" is needed, so all cells with $`\delta\lt(p-s)/2`$ are closed and the rest is flooded from the doorways. Both give the same answer.
 
 **What the grid costs.** $`\delta`$ changes by at most 1 mm per mm.
 
@@ -250,7 +263,7 @@ This is Dijkstra's algorithm with "add" and "minimum" replaced by "minimum" and 
 
 A door narrower than $`p`$ is judged by its exact width, not by the grid.
 
-**Under uncertainty**, the bad ends are taken as in section 13, with a narrow door leaf instead of a wide one. The standing zone in front of an item has the width of the item as entered and a fixed outer edge, so that larger furniture can only take floor away. The door is first replaced by the part of the doorway that is open wherever the door sits, which is on the safe side; if that fails, the door is moved along its wall in steps of 25 mm. Room sizes are tried where a gap between two obstacles reaches $`p`$ or $`p-s`$, diagonal gaps included.
+**Under uncertainty**, the bad ends are taken as in section 13, with a narrow door leaf instead of a wide one. The standing zone in front of an item has the width of its smallest box and a fixed outer edge, so that a larger item can only take floor away and a narrower one is not credited with floor beside it. The door is first replaced by the part of the doorway that is open wherever the door sits, which is on the safe side; if that fails, the door is moved along its wall in steps of 25 mm. Room sizes are tried where a gap between two obstacles reaches $`p`$ or $`p-s`$, diagonal gaps included.
 
 Because of the grid, this check is **accurate to its resolution, not exact**. That is why the guarantee for it is stated separately: within 50 mm of path width.
 
@@ -285,7 +298,7 @@ The open share counts cells of 50 mm not covered by furniture. The "largest free
 - **One ± per item**, applied to width, depth and height alike.
 - **Doors** are a flat leaf that opens 90° and stops at the wall.
 - **Delivery** through the front door, lift and stairs is not computed. A tall cabinet that cannot be tipped up is pointed out when its diagonal $`\sqrt{h^2+\min(w,d)^2}`$ exceeds the lowest plausible ceiling.
-- **The guarantee is conditional.** FITS means: it fits if every true length is inside its stated ±. Section 10 says how often that holds for photo estimates. Sizes entered as exact are taken at their word.
+- **The guarantee is conditional.** FITS means: it fits if every true length is inside its stated ±. Section 10 says how often that holds for photo estimates. Sizes entered as exact are taken at their word. So is the height of a switch, which has no ±; it is why the patch around it is larger than the switch.
 
 ## Constants
 

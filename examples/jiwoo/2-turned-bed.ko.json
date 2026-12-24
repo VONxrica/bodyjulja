@@ -4,7 +4,7 @@
   "lang": "ko",
   "room": {
     "width": { "mm": 2780, "source": "estimated", "tol": 100 },
-    "depth": { "mm": 3310, "source": "estimated", "tol": 170 },
+    "depth": { "mm": 3310, "source": "estimated", "tol": 180 },
     "height": { "mm": 2350, "source": "estimated", "tol": 110 },
     "skirting": 12
   },

@@ -42,7 +42,7 @@ The numbers in brackets are pixel rows, counted from the top of the photo. Two l
 
 Jiwoo isn't in the second photo. They don't need to be: the ceiling height is known now, so the corner of the room is the ruler. Here two walls are visible, and they meet at a right angle. That is enough to work out the zoom of the lens as well, instead of assuming it.
 
-Result: **room depth 3,310 ± 170.**
+Result: **room depth 3,310 ± 180.**
 
 ## 3. Where the ± comes from
 
@@ -63,17 +63,17 @@ The ± is the error that 95 of 100 runs stay within. It is never allowed below 3
 |---|---:|---:|---:|
 | Phone main camera (24–28 mm), points off by 2.5 px | 40 mm | 200 mm | 100% |
 | Wider lens, 22 mm | 60 mm | 180 mm | 99% |
-| Narrower lens or cropped video, 30 mm | 90 mm | 260 mm | 99% |
+| Narrower lens or cropped video, 30 mm | 80 mm | 270 mm | 99% |
 | Focal length read from the photo file | 30 mm | 170 mm | 100% |
 | Points off by 4 px | 60 mm | 200 mm | 98% |
 | Person stands 20 mm shorter than stated | 50 mm | 200 mm | 100% |
 | Lens axis up to 2% off the middle | 40 mm | 200 mm | 100% |
 | Barrel distortion, 3% at the edge | 40 mm | 190 mm | 100% |
 | Small room, 2.4 × 2.8 m | 40 mm | 190 mm | 100% |
-| Large room, 4.5 × 6.0 m | 120 mm | 560 mm | 100% |
+| Large room, 4.5 × 6.0 m | 120 mm | 570 mm | 100% |
 | Several at once: 4 px, 20 mm shorter, barrel 1%, axis 1.5% off | 60 mm | 200 mm | 97% |
 | *Outside the promise:* points off by 8 px | 110 mm | 200 mm | 70% |
-| *Outside the promise:* ultra-wide lens, 13 mm | 160 mm | 260 mm | 70% |
+| *Outside the promise:* ultra-wide lens, 13 mm | 160 mm | 260 mm | 69% |
 | *Outside the promise:* person stands 50 mm shorter than stated | 100 mm | 200 mm | 88% |
 
 A plain pixel ratio is off by 280 mm on the ceiling in the same photos, and has no ± at all.
@@ -85,7 +85,7 @@ These are simulated photos. Real ones add blur, clutter and corners hidden behin
 Everything goes into one file, with the origin of each length next to it:
 
 ```json
-"depth": { "mm": 3310, "source": "estimated", "tol": 170 }
+"depth": { "mm": 3310, "source": "estimated", "tol": 180 }
 ```
 
 ```json
@@ -118,7 +118,7 @@ The script checks this for every item, plus walls, ceiling, door swing, windows,
 
 The agent turns the bed along the window wall and moves the wardrobe to the opposite wall. With the estimated sizes everything passes.
 
-That is only half the answer. Bodyjulja checks again with each estimate at its worst. The room could be 170 mm less deep, and then the bed is 70 mm short of space to get in. So the answer is not "fits" but "measure first".
+That is only half the answer. Bodyjulja checks again with each estimate at its worst. The room could be 180 mm less deep, and then the bed is 70 mm short of space to get in. So the answer is not "fits" but "measure first".
 
 To find out *what* to measure, it shrinks one length at a time and looks for the point where the check flips:
 
@@ -147,7 +147,7 @@ The same check now has 40 mm to spare, and the verdict is **fits**. The width an
 |---|---:|---:|---:|:---:|
 | Ceiling | 2,350 ± 110 | 2,330 | 20 mm | ✓ |
 | Width | 2,780 ± 100 | 2,760 | 20 mm | ✓ |
-| Depth | 3,310 ± 170 | 3,240 | 70 mm | ✓ |
+| Depth | 3,310 ± 180 | 3,240 | 70 mm | ✓ |
 
 The depth was 7 cm too optimistic. That could have been an expensive mistake, and it is the length Bodyjulja asked Jiwoo to measure.
 

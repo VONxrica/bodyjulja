@@ -1,6 +1,6 @@
 """One place for the version of the skill. SKILL.md and CHANGELOG.md have to agree with it; a test checks that."""
 
-VERSION = "0.4.0"
+VERSION = "1.0.0"
 
 
 def flag(parser):

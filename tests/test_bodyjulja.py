@@ -188,7 +188,7 @@ class Checks(unittest.TestCase):
 
     def test_things_on_a_desk_do_not_collide_with_it(self):
         desk = box("desk", [1400, 700, 720], {"right": 10, "far": 10}, category="desk", tol=50)
-        mac = box("mac", [197, 197, 36], {"right": 200, "far": 200}, z=720)
+        mac = box("mac", [197, 197, 36], {"right": 200, "far": 200}, on="desk")
         self.assertEqual(run(base=plain(furniture=[desk, mac]))[0]["verdict"], "fits")
 
     def test_against_the_wall_means_against_the_skirting(self):
@@ -355,6 +355,88 @@ class Uncertainty(unittest.TestCase):
         self.assertAlmostEqual(got["room.width", "min"], 2930, delta=2)
         self.assertAlmostEqual(got["room.width", "max"], 3020, delta=2)
 
+    # 1b. Gaps an independent review of the proof found in v0.4.0: each of these was called a fit
+
+    def test_a_smaller_item_uncovers_what_hangs_behind_its_front(self):
+        def room(depth, tol):
+            return plain(furniture=[box("drawers", [800, depth, 700], {"left": 20, "far": 20}, tol=tol, access=[{"side": "near", "mm": 600}]),
+                                    box("cabinet", [800, 380, 700], {"left": 20, "far": 20}, z=1400)])
+        self.assertEqual(run(base=room(350, 0))[1]["access:drawers|0"], "conflict")
+        res, st = self.check(room(400, 50))
+        self.assertEqual(st["access:drawers|0"], "measure")
+        self.assertEqual(self.limits(res), {("furniture.drawers", "smaller"): 21})
+        self.assertIn("must not be more than 21 mm smaller", fit.report_md(roomspec.Spec(room(400, 50)), res))
+        self.assertEqual(fit.report_json(roomspec.Spec(room(400, 50)), res)["product_limits"][0]["max_smaller_mm"], 21)
+        self.check(room(440, 50), "fits")
+
+    def test_a_narrower_item_leaves_a_shorter_place_to_stand(self):
+        def room(width, tol):
+            return {"room": {"width": 2000, "depth": 3000, "height": 2400, "skirting": 0}, "doors": [{"wall": "near", "hinge": 1400, "latch": 1990, "opens": "out", "source": "measured", "tol": 0}],
+                    "furniture": [box("drawers", [width, 500, 800], {"left": 0, "far": 0}, tol=tol, access=[{"side": "near", "mm": 100}]), box("sofa", [1480, 900, 800], {"left": 0, "far": 800})]}
+        self.assertEqual(run(base=room(1650, 0))[1]["reach:drawers"], "conflict")
+        self.assertEqual(self.check(room(1750, 100))[1]["reach:drawers"], "measure")
+
+    def test_only_what_stands_on_something_moves_with_it(self):
+        cabinet = box("cabinet", [800, 350, 700], {"left": 20, "far": 20}, z=1200)
+        fridge = box("fridge", [600, 600, 1200], {"left": 20, "far": 20}, tol=50)
+        res, st = self.check(plain(furniture=[cabinet, fridge]))
+        self.assertEqual(st["hit:cabinet|fridge"], "measure")
+        self.assertTrue(any('"on": "fridge"' in n for n in fit.notes(roomspec.Spec(plain(furniture=[cabinet, fridge])), res)))
+        beam = box("beam", [2900, 700, "ceiling"], {"left": 0, "far": 0}, z=2000)
+        self.assertEqual(self.check(plain(furniture=[beam, box("wardrobe", [1000, 600, 2000], {"left": 20, "far": 20}, tol=50)]))[1]["hit:beam|wardrobe"], "measure")
+        for kw in ({"on": "fridge"}, {"on": "fridge", "z": 1200}):
+            self.check(plain(furniture=[{**{k: v for k, v in cabinet.items() if k != "z"}, **kw}, fridge]), "fits")
+        for wrong in ({"on": "nothing"}, {"on": "cabinet"}, {"on": "fridge", "z": 900}, {"on": "fridge", "place": {"right": 20, "near": 20}}):
+            with self.assertRaises(roomspec.SpecError, msg=str(wrong)):
+                roomspec.Spec(plain(furniture=[{**{k: v for k, v in cabinet.items() if k != "z"}, **wrong}, fridge]))
+
+    def test_what_stands_on_a_lower_support_is_lower(self):
+        chest = box("chest", [600, 400, 1270], {"left": 20, "far": 20}, tol=50)
+        screen = box("screen", [1600, 300, 600], {"left": 20, "far": 20}, on="chest")
+        switch = [{"wall": "far", "at": 1200, "z": 1200, "kind": "switch"}]
+        self.assertEqual(self.check(plain(fixtures=switch, furniture=[chest, screen]))[1]["fixture:0|screen"], "measure")
+
+    def test_a_chair_only_slides_under_a_desk(self):
+        bed = box("bed", [1100, 2000, 450], {"left": 20, "far": 20})
+        for category, verdict in (("bed", "measure"), ("desk", "fits")):
+            chair = box("chair", [800, 600, 900], {"right": 20, "far": 20}, category="chair")
+            self.check(plain(room=self.room(width=2000, wt=100), doors=[], furniture=[{**bed, "category": category}, chair]), verdict)
+
+    def test_a_door_without_a_leaf_in_the_room_can_be_blocked_too(self):
+        def room(gap, tol=0, opens="slide", wt=0):
+            door = [{"wall": "near", "hinge": {"mm": 1000, "source": "estimated", "tol": tol}, "latch": 1800, "opens": opens, "source": "measured", "tol": 0}]
+            return plain(room=self.room(wt=wt), doors=door, furniture=[box("a", [980, 600, 2000], {"left": 20, "near": 20}), box("b", [1980 - gap, 600, 2000], {"right": 20, "near": 20})])
+        for opens in ("slide", "out"):
+            self.assertEqual(run(base=room(490, opens=opens))[1]["doorway:0"], "conflict")
+            self.check(room(500, opens=opens), "fits")
+        self.check(room(500, tol=300), "measure")  # 500 mm free from 1,000 on: the door may start up to 300 mm earlier or later
+        self.check(room(800, tol=300), "fits")
+        self.check(room(540, wt=50), "measure")
+        across = [box("w", [2960, 100, 2000], {"left": 20, "near": 20})]
+        self.assertEqual(run(base={**room(500), "furniture": across})[1]["doorway:0"], "conflict")
+        beside = [box("w", [1300, 600, 2000], {"left": 1300, "near": 20})]  # 300 mm of the opening left, and nothing on the other side
+        self.assertEqual(run(base={**room(500), "furniture": beside})[1]["doorway:0"], "conflict")
+
+    def test_an_unmeasured_door_may_be_higher(self):
+        cabinet = box("cabinet", [800, 400, 300], {"left": 120, "near": 20}, z=2060)
+        door = {"wall": "near", "hinge": 100, "latch": 900, "tol": 0}
+        res, _ = self.check(plain(doors=[door], furniture=[cabinet]))
+        self.assertAlmostEqual(self.limits(res)["doors[0].height", "max"], 2060, delta=1)
+        self.check(plain(doors=[{**door, "height": 2050, "source": "measured"}], furniture=[cabinet]), "fits")
+
+    def test_the_place_of_a_column_is_as_uncertain_as_its_size(self):
+        column = box("column", [300, 300, "ceiling"], {"left": 820, "far": 0}, source="estimated", tol=50)
+        self.assertEqual(self.check(plain(furniture=[box("wardrobe", [780, 600, 2000], {"left": 20, "far": 20}), column]))[1]["hit:wardrobe|column"], "measure")
+        self.check(plain(furniture=[box("wardrobe", [740, 600, 2000], {"left": 20, "far": 20}), column]), "fits")
+        beside = lambda left: plain(furniture=[column, box("shelf", [500, 300, 1800], {"left": left, "far": 20})])
+        self.check(beside(1215), "measure")  # placed 50 mm further and 50 mm wider, the column ends at 1,220
+        self.check(beside(1220), "fits")
+
+    def test_ids_cannot_be_confused_with_each_other(self):
+        for wrong in ("a|b", "a.b", "a[0]", ""):
+            with self.assertRaises(roomspec.SpecError):
+                roomspec.Spec(plain(furniture=[box(wrong, [100, 100, 100], {"left": 20, "near": 20})]))
+
     # 2. A door may be wider than estimated (swing) or narrower (walking through)
 
     BED = box("bed", [1000, 1500, 500], {"left": 20, "far": 20}, access=[{"side": "right", "mm": 500}])
@@ -391,7 +473,7 @@ class Uncertainty(unittest.TestCase):
 
     def test_things_on_a_desk_rise_with_it(self):
         desk = box("desk", [1400, 700, 720], {"left": 300, "far": 300}, tol=50)
-        monitor = box("monitor", [600, 200, 500], {"left": 600, "far": 400}, z=720)
+        monitor = box("monitor", [600, 200, 500], {"left": 600, "far": 400}, category="monitor", z=720)
         shelf = box("shelf", [800, 250, 300], {"left": 600, "far": 400}, z=1250)
         for order in ([desk, monitor, shelf], [shelf, monitor, desk]):
             res, st = self.check(plain(furniture=order))
@@ -560,7 +642,7 @@ class Engine(unittest.TestCase):
                   box("wardrobe", [1200, 600, 2000], {"right": 20, "near": 1000}, facing="left", access=[{"side": "left", "mm": 600}]),
                   box("desk", [1400, 650, 730], {"right": 20, "far": 20}, category="desk", access=[{"side": "near", "mm": 650}]),
                   box("chair", [600, 600, 900], {"right": 400, "far": 700}, category="chair"),
-                  box("screen-1", [540, 200, 400], {"right": 100, "far": 60}, z=730), box("screen-2", [540, 200, 400], {"right": 700, "far": 60}, z=730),
+                  box("screen-1", [540, 200, 400], {"right": 100, "far": 60}, on="desk"), box("screen-2", [540, 200, 400], {"right": 700, "far": 60}, on="desk"),
                   box("pc", [220, 450, 480], {"right": 1450, "far": 40}), box("shelf", [800, 300, 1800], {"left": 20, "near": 1000}, facing="right", access=[{"side": "right", "mm": 500}]),
                   box("drawers", [500, 450, 700], {"left": 1140, "far": 20}, access=[{"side": "near", "mm": 500}]), box("lamp", [300, 300, 1500], {"left": 20, "near": 20})]
         for x in things:
@@ -728,12 +810,29 @@ class Calibration(unittest.TestCase):
             Path(d, "cut.jpg").write_bytes(self.jpeg(648, 900, 26))
             told = calibrate.calibrate({"shots": [{**shot, "photo": "a.jpg"}]}, runs=300, base=d)
             self.assertEqual(told.notes, [])
-            self.assertLess(told["width"][1], blind["width"][1])
+            self.assertLess(told["width"][2][0][2], blind["width"][2][0][2])
             self.assertLessEqual(abs(told["width"][0] - 2500), told["width"][1])
             cut = calibrate.calibrate({"shots": [{**shot, "photo": "cut.jpg"}]}, runs=50, base=d)
             self.assertTrue(any("cropped" in n for n in cut.notes))
             with self.assertRaises(calibrate.ShotError):
                 calibrate.calibrate({"shots": [{**shot, "photo": "missing.jpg"}]}, runs=20, base=d)
+
+    def test_a_point_behind_the_lens_is_not_on_the_wall(self):
+        cam = calibrate.Camera((1600, 1200), 1200, {"y": 600}, None, 0.0)
+        line = [(200, 1100), (500, 800)]  # this wall runs to the vanishing point (700, 600)
+        self.assertGreater(cam.on_wall(line, (300, 700))[2], 0)
+        with self.assertRaises(calibrate.ShotError):
+            cam.on_wall(line, (900, 700))
+
+    def test_rounding_the_length_does_not_eat_into_the_tolerance(self):
+        lines, real = [], calibrate.fold
+        calibrate.fold = lambda rows: lines.append(real(rows)) or lines[-1]
+        try:
+            res = calibrate.calibrate(json.loads((ROOT / "examples/jiwoo/shots.json").read_text(encoding="utf-8")))
+        finally:
+            calibrate.fold = real
+        for (name, (mm, tol, _)), (_, line) in zip(res.items(), lines[-len(res):]):
+            self.assertGreaterEqual(sum(abs(v - mm) <= tol for v in line), calibrate.COVER * len(line), name)
 
     def test_where_a_window_starts_along_its_wall(self):
         s = self.shot(150)

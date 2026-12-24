@@ -102,7 +102,10 @@ class Camera:
         a, b = (self.on_plane(q, 0.0) for q in floor_line)
         n = cross(add(b, a, -1), self.up)
         r = self.ray(p)
-        return scale(r, dot(n, a) / dot(n, r))
+        t = dot(n, a) / dot(n, r)
+        if t <= 0:
+            raise ShotError(f"point {[round(v) for v in p]} cannot lie on the wall over that floor line; it is beyond where the wall meets the horizon")
+        return scale(r, t)
 
 
 def lens(shot):
@@ -254,9 +257,10 @@ def calibrate(doc, runs=RUNS, seed=7, base=None):
     out = Result()
     for n, r in rows.items():
         value, line = fold(r)
-        # Never claim to be surer than the shots agree with each other.
-        tol = max(spread_of(line, value), floor([n], value), lows.get(n, 0.0), max(abs(v - value) for _, v, _, _ in r))
-        out[n] = (10 * round(value / 10), 10 * math.ceil(tol / 10), [(l, v, t) for l, v, t, _ in r])
+        shown = 10 * round(value / 10)
+        # Never claim to be surer than the shots agree with each other. All of it counts from the rounded value.
+        tol = max(spread_of(line, shown), floor([n], value), lows.get(n, 0.0), max(abs(v - shown) for _, v, _, _ in r))
+        out[n] = (shown, 10 * math.ceil(tol / 10), [(l, v, t) for l, v, t, _ in r])
         if len(r) > 1 and max(v for _, v, _, _ in r) - min(v for _, v, _, _ in r) > 2 * min(t for _, _, t, _ in r):
             notes.append(f"{n}: shots disagree ({', '.join(f'{v:.0f}' for _, v, _, _ in r)}); re-check the points before using this")
     out.notes = notes

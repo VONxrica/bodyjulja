@@ -64,11 +64,11 @@ When the user measured a door with a tape, set `"source": "measured"` on the doo
 
 **room** — `skirting` is the thickness of the skirting board; furniture on the floor cannot get closer to a wall than this, so a gap of 0 means "against the skirting".
 
-**doors** — `hinge` and `latch` are the two edges of the door along its wall, so their order tells which side the hinge is on. `opens`: `in`, `out` or `slide`. Add `source` and `tol` for the leaf width. Include every door, since walking paths start there.
+**doors** — `hinge` and `latch` are the two edges of the door along its wall, so their order tells which side the hinge is on. `opens`: `in`, `out` or `slide`. `height` is the top of the opening and decides whether a wall cabinet above the door is in its way; unless the door is `measured`, it may be 50 mm higher. Add `source` and `tol` for the leaf width. Include every door, since walking paths start there.
 
 **windows** — `from` is the edge nearer to the start of the wall, `sill` the height of the lower edge, `height` the height of the opening. Use as many as there are.
 
-**fixtures** — `kind`: `switch`, `thermostat`, `intercom`, `panel` (must stay reachable) or `power`, `comms` (may end up behind furniture; you get a note).
+**fixtures** — `kind`: `switch`, `thermostat`, `intercom`, `panel` (must stay reachable; `z` is taken as exact, with 60 mm of room above and below) or `power`, `comms` (may end up behind furniture; you get a note).
 
 **furniture**
 
@@ -78,12 +78,13 @@ When the user measured a door with a tape, set `"source": "measured"` on the doo
 | `place` | Gap to one of `left`/`right` and one of `near`/`far`. Use the walls the item belongs to, so it moves with them when the room size is corrected. |
 | `facing` | The wall its front looks at. A desk against the right wall faces `left`. A bed's front is its foot end. A chair faces the desk. |
 | `access` | Free depth needed on a side to use the item. `side` is a wall direction, `why` appears in the report. Use several entries if several sides matter. |
-| `category` | `desk`, `table`, `bed`, `wardrobe`, `shelf`, `chair`, `sofa`, `monitor`, `pc` or `other`. Sets its shape in 3D. `chair` also counts as movable: it may slide up to 350 mm under a desk and never blocks a path. |
-| `z` | Height it stands on, for things on a desk or wall. Use the exact height of the desk for things on it; they then go up and down with it. |
+| `category` | `desk`, `table`, `bed`, `wardrobe`, `shelf`, `chair`, `sofa`, `monitor`, `pc` or `other`. Sets its shape in 3D. `chair` also counts as movable: it may slide up to 350 mm under a desk or table and never blocks a path or the space in front of something. Enter an armchair that stays in its place as `sofa`. |
+| `on` | The `id` of the item it stands on. It then goes up and down with that item; leave `z` out. Use it for everything on a desk, chest or cabinet. |
+| `z` | Height of the underside, for things that hang on a wall or from the ceiling. They stay at that height whatever is below them. |
 | `owned` | Already there; not counted in the shopping total. |
 | `price` | In `currency`. Leave it out if you did not see one. |
 
-**rules** — `{ "path": 500 }` is the narrowest passage that still counts as a way through. Raise it to 700–800 for a walking aid or a pram, 900 for a wheelchair.
+**rules** — `{ "path": 500 }` is the narrowest passage that still counts as a way through, at least 300. Raise it to 700–800 for a walking aid or a pram, 900 for a wheelchair.
 
 **lang** — `en` or `ko`, for all reports, the plan and the viewer.
 
@@ -98,4 +99,4 @@ Use the enclosing rectangle and fill the missing corner with an owned `other` it
   "size": [1200, 1500, "ceiling"], "place": { "right": 0, "far": 0 } }
 ```
 
-A built-in item stands against the bare wall (no skirting) and is not checked against the ceiling.
+A built-in item stands against the bare wall (no skirting) and is not checked against the ceiling. Its `tol` covers its size, its place and its `z` together, so give a column read from a photo the ± of the least certain of them. For a beam, set `z` to the height of its underside.

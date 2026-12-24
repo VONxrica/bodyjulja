@@ -32,7 +32,7 @@ Jiwoo is 172 cm tall and has two photos of the room they're moving into. This is
 >
 > | Length | Now | Must be | Otherwise |
 > |---|---:|---:|---|
-> | room depth | 🟡 3,310 ± 170 | **at least 3,200 mm** | no room to get in and out of bed |
+> | room depth | 🟡 3,310 ± 180 | **at least 3,200 mm** | no room to get in and out of bed |
 > | door position | 🟡 1,520 ± 60 | **within 51 mm of 1,520 mm** | the door hits the wardrobe |
 
 Jiwoo measures those two, gets 3,240 mm and a door where the photo put it, and can order.
@@ -81,7 +81,7 @@ Jiwoo and their room are invented, so we know the room's true size and can check
 
 ![Photo 1: wall edges meet at the horizon, which crosses both Jiwoo and the wall at lens height](docs/images/photo-1.svg)
 
-**2. The ceiling is the next ruler.** Jiwoo only has to appear once. In the second photo, the ceiling height just found gives the depth of the room: 3,310 ± 170 mm.
+**2. The ceiling is the next ruler.** Jiwoo only has to appear once. In the second photo, the ceiling height just found gives the depth of the room: 3,310 ± 180 mm.
 
 **3. The layout is tested until it holds.** The ± goes into every check.
 

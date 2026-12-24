@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Try to catch the checker calling something a fit that is not one.
 
-Builds random rooms with random errors. Wherever the verdict is "fits", it draws other room sizes, door positions
-and furniture sizes from inside the stated ± and runs the plain checks on them. All of them have to pass. Every
-"measure first" has to say what to measure.
+Builds random rooms with random errors. Wherever the verdict is "fits", it draws the true sizes and positions of
+everything from inside the stated ±, writes them into a new room.json as if measured exactly, and runs the plain checks
+on that. All of them have to pass. Every "measure first" has to say what to measure.
 
     python3 tests/fuzz.py 1500        # number of rooms; add a number to start from another seed
 """
 import collections
+import copy
 import random
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -35,7 +36,13 @@ def make(r):
     if r.random() < .3:  # a desk with a screen on it
         h, side, place = r.randint(650, 800), wall(), {r.choice(["left", "right"]): gap(W), r.choice(["near", "far"]): gap(D)}
         items += [{"id": "desk", "category": "desk", "size": [1200, 600, h], "source": "estimated", "tol": r.choice([0, 20, 50]), "facing": side, "place": place},
-                  {"id": "screen", "size": [400, 200, 400], "source": "estimated", "tol": r.choice([0, 10]), "z": h, "facing": side, "place": {k: v + 60 for k, v in place.items()}}]
+                  {"id": "screen", "size": [400, 200, 400], "source": "estimated", "tol": r.choice([0, 10]), "on": "desk", "facing": side, "place": {k: v + 60 for k, v in place.items()}}]
+    if r.random() < .3:  # something on the wall, sometimes exactly where another item ends
+        items.append({"id": "hung", "size": [r.randint(200, 1200), r.randint(200, 400), 400], "source": "estimated", "tol": r.choice([0, 20, 50]), "facing": "near",
+                      "z": r.choice([items[0]["size"][2], r.randint(900, 2100)]), "place": {r.choice(["left", "right"]): gap(W), r.choice(["near", "far"]): 0}})
+    if r.random() < .2:
+        items.append({"id": "pipe", "size": [300, 250, "ceiling"], "source": "estimated", "tol": r.choice([0, 50]), "z": r.choice([0, 2000]),
+                      "place": {r.choice(["left", "right"]): gap(W), r.choice(["near", "far"]): 0}})
     if r.random() < .2:
         items.append({"id": "column", "size": [r.randint(200, 900), r.randint(200, 900), "ceiling"], "source": "measured", "owned": True,
                       "place": {r.choice(["left", "right"]): 0, r.choice(["near", "far"]): 0}})
@@ -50,6 +57,28 @@ def make(r):
             "furniture": items}
 
 
+def truth(r, raw, spec):
+    """The same room as it may really be: every length somewhere inside its ±, and entered as exact."""
+    off = lambda mm, tol, least=0.0: max(mm + tol * r.choice([-1, 1, r.uniform(-1, 1)]), least)
+    dim = lambda d: {"mm": off(d.mm, d.tol), "source": "measured", "tol": 0}
+    real = copy.deepcopy(raw)
+    real["room"] = {**{k: dim(d) for k, d in spec.room.items()}, "skirting": spec.skirting}
+    for d, s in zip(real["doors"], spec.doors):
+        d["hinge"] = dim(s["pos"])
+        d.update(latch=max(d["hinge"]["mm"] + s["dir"] * off(s["leaf"].mm, s["leaf"].tol), 0), tol=0, source="measured", height=s["height"] + r.choice([0, s["top_tol"]]))
+    for w, s in zip(real["windows"], spec.windows):
+        w.update({"from": dim(s["pos"]), "width": dim(s["wide"]), "height": dim(s["tall"]), "sill": dim(s["sill"])})
+    for f, s in zip(real["fixtures"], spec.fixtures):
+        f["at"] = dim(s["pos"])
+    for o, s in zip(real["furniture"], spec.items):
+        o["size"] = [v if v == "ceiling" else off(v, s.tol) for v in o["size"]]
+        o["tol"] = 0
+        if s.built_in:
+            o["place"] = {k: off(v, s.tol) if v else 0 for k, v in o["place"].items()}
+            o["z"] = off(s.z, s.tol) if s.z else 0
+    return real
+
+
 def one(seed):
     r = random.Random(seed)
     spec = roomspec.Spec(make(r))
@@ -61,19 +90,18 @@ def one(seed):
         return "measure", f"seed {seed}: says measure first, but not what"
     if res["verdict"] != "fits":
         return res["verdict"], None
-    chairs, ends = {i.id for i in spec.items if i.movable}, collections.defaultdict(list)
-    for name, now, far, _ in spec.knobs():
-        ends[name].append((now, far))
+    raw, category = spec.raw, {i.id: i.category for i in spec.items}
     for n in range(80):
-        over = {}
-        for name, options in ends.items():
-            now, far = r.choice(options)
-            over[name] = now + (far - now) * (r.choice([0, 1, 1]) if n < 30 else r.random())
-        for c in fit.checks(spec.layout(over), None if n % 4 == 0 else fit.CHEAP):
-            loose = c.kind == "hit" and chairs & set(c.items)  # chairs get pushed around
+        real = truth(r, raw, spec)
+        try:
+            there = roomspec.Spec(real)
+        except roomspec.SpecError:
+            continue  # a door or window beyond the end of its wall: no such room
+        for c in fit.checks(there.layout(), None if n % 4 == 0 else fit.CHEAP):
+            loose = c.kind == "hit" and {category[i] for i in c.items} in ({"chair"}, {"chair", "desk"}, {"chair", "table"})  # pushed around
             rough = c.kind == "reach" and c.margin > -2 * fit.CELL  # the walking path is only as fine as its grid
             if not c.ok and not loose and not rough:
-                return "fits", f"seed {seed}: called a fit, but {c.id} fails at {over}"
+                return "fits", f"seed {seed}: called a fit, but {c.id} fails at {real}"
     return "fits", None
 
 

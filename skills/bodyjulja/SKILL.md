@@ -2,7 +2,7 @@
 name: bodyjulja
 description: Plan a real room's interior from phone footage, starting with its size. Checks whether real furniture fits before buying it. Rebuilds the room from ordinary phone photos or video, using the user's height as the ruler (no LiDAR, no floor plan needed; tape measurements welcome), places products at their real sizes, checks overlaps, door swings, walking paths and drawer clearance including measurement error, and delivers an interactive 3D room, a floor plan and a shopping list, then helps with style, lighting and curtains. Use this whenever someone is moving, planning a room layout, asking "will this desk/bed/wardrobe/sofa fit", sharing a room-tour video or room photos with furniture in mind, or wants a room modelled in 3D, even if they never say "Bodyjulja". Also for Korean requests such as 가구 배치, 인테리어, 방 꾸미기, 방 구조, 이사 갈 집, 이거 들어갈까, 방 3D. Not for moodboards or interior images without a real room.
 metadata:
-  version: "0.4.0"
+  version: "1.0.0"
 ---
 
 # Bodyjulja
@@ -84,7 +84,7 @@ Put existing furniture in too, with `"owned": true`.
 
 ## 5. Furnish
 
-Place each item by its gap to two walls and say which way its front looks. Give everything that needs room to be used an `access` entry: chairs pulling out, drawers, wardrobe doors, the side you get into bed from. Usual values are in `references/sizes-and-clearances.md`.
+Place each item by its gap to two walls and say which way its front looks. Give everything that needs room to be used an `access` entry: chairs pulling out, drawers, wardrobe doors, the side you get into bed from. Usual values are in `references/sizes-and-clearances.md`. Give what stands on another item, such as a screen on a desk, `"on": "<id>"` instead of a height.
 
 Because positions are measured from walls, the layout follows along when the room size is corrected later.
 
@@ -138,7 +138,7 @@ Photorealistic renders are optional and take far longer. Offer them, and make th
 Lead with the answer, in their language, in this order:
 
 1. The verdict in one sentence.
-2. What to measure first, with the number it has to reach: "Room depth: needs at least 3,200 mm. My estimate is 3,310 ± 170, so measure this before ordering."
+2. What to measure first, with the number it has to reach: "Room depth: needs at least 3,200 mm. My estimate is 3,310 ± 180, so measure this before ordering."
 3. Conflicts, and what you changed or suggest.
 4. Assumptions you made and products you could not confirm.
 5. Links to `viewer.html`, `floorplan.svg` and `shopping-list.md`.
